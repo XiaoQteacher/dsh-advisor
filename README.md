@@ -69,7 +69,7 @@ sequenceDiagram
     T->>S: readEvents()
     S-->>T: 全量事件流
     T->>T: 投影 → 预算 → 脱敏 → 围栏中和
-    T->>R: system prompt + 转录包（<transcript> 围栏）
+    T->>R: system prompt + 转录包（transcript 围栏）
     R-->>T: 文字建议（评审者无工具）
     T-->>A: { ok:true, advice, meta }
     Note over A,R: 任一环节失败 → { ok:false, error, hint }，绝不抛出、绝不阻断
@@ -203,7 +203,7 @@ dsh plugin --profile <profile> add ./dsh-advisor
    pnpm build
    ```
 
-   本交付目录已包含构建好的 `lib/`，可直接安装。
+   本仓库按 `.gitignore` 只收录源码（`lib/` 不入库），克隆后必须先执行上述构建再安装；`pnpm pack` 出的 tarball 也会经 `prepack` 自动构建。
 
 2. 把本地插件包安装进 profile：
 
