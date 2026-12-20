@@ -1,0 +1,14 @@
+# dsh-advisor bundle layer.
+#
+# Inserts the Host plugin row `advisor`. The plugin's Schemastery config schema
+# supplies every default, so this row only names the package. Override settings
+# in your profile's cordis.patch.yml by targeting this id, for example:
+#
+#   - id: advisor
+#     config:
+#       provider: deepseek-official
+#       model: deepseek-v4-pro
+#
+- insert:
+    - id: advisor
+      name: dsh-advisor-plugin

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "顾问",
+    "description": "通过 consult_advisor 工具向独立的 reviewer 模型咨询当前会话，包含调用时机引导与 /advisor 命令。"
+  }
+}

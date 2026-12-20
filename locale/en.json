@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Advisor",
+    "description": "Consult an independent reviewer model about the current session through the consult_advisor tool, with when-to-consult guidance and an /advisor command."
+  }
+}

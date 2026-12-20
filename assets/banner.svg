@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" role="img" aria-label="dsh-advisor banner">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0A1628"/>
+      <stop offset="0.55" stop-color="#102A43"/>
+      <stop offset="1" stop-color="#163A5F"/>
+    </linearGradient>
+    <linearGradient id="ttl" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#E6F4FF"/>
+      <stop offset="0.6" stop-color="#7DD3FC"/>
+      <stop offset="1" stop-color="#38BDF8"/>
+    </linearGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0H0v48" fill="none" stroke="#38BDF8" stroke-opacity="0.08"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="360" fill="url(#bg)"/>
+  <rect width="1200" height="360" fill="url(#grid)"/>
+  <path d="M0 300 C300 260 500 340 760 300 S1100 240 1200 270" fill="none" stroke="#1D6FA5" stroke-opacity="0.5" stroke-width="2"/>
+  <path d="M0 60 C260 100 520 20 780 70 S1080 120 1200 90" fill="none" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="10 8"/>
+  <g fill="#38BDF8">
+    <circle cx="240" cy="76" r="4" opacity="0.8"/>
+    <circle cx="760" cy="300" r="4" opacity="0.8"/>
+    <circle cx="1020" cy="104" r="4" opacity="0.8"/>
+    <circle cx="520" cy="42" r="3" opacity="0.6"/>
+    <circle cx="900" cy="318" r="3" opacity="0.6"/>
+  </g>
+  <g transform="translate(70,96) scale(2.6)">
+    <path d="M14 16h36a6 6 0 0 1 6 6v19a6 6 0 0 1-6 6H32l-10 8v-8h-8a6 6 0 0 1-6-6V22a6 6 0 0 1 6-6z" fill="#E6F4FF"/>
+    <path d="M32 22l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L32 37l-5.8 3 1.1-6.5-4.7-4.6 6.5-.9z" fill="#1D6FA5"/>
+  </g>
+  <text x="330" y="150" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="86" font-weight="700" letter-spacing="8" fill="url(#ttl)">DSH-ADVISOR</text>
+  <text x="334" y="198" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="26" fill="#9FB3C8">Independent Reviewer Advisor · DeepSeek Harness Plugin</text>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="18">
+    <g><rect x="334" y="236" width="216" height="40" rx="20" fill="#0B1E33" stroke="#22C55E"/><text x="442" y="262" fill="#22C55E" text-anchor="middle">116 tests passed</text></g>
+    <g><rect x="566" y="236" width="272" height="40" rx="20" fill="#0B1E33" stroke="#E11D48"/><text x="702" y="262" fill="#FDA4AF" text-anchor="middle">prompt-injection hardened</text></g>
+    <g><rect x="854" y="236" width="196" height="40" rx="20" fill="#0B1E33" stroke="#38BDF8"/><text x="952" y="262" fill="#7DD3FC" text-anchor="middle">failure-proof</text></g>
+  </g>
+</svg>
