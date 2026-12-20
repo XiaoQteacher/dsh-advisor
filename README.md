@@ -203,7 +203,7 @@ Prerequisites: a working `dsh` 0.3.0-rc.2 and a profile (referred to as `<profil
    pnpm build
    ```
 
-   This repository ships source only (`.gitignore` excludes `lib/`), so you must build after cloning before installing; a `pnpm pack` tarball is built automatically via `prepack`.
+   This repository ships source only (`.gitignore` excludes `lib/`); the `prepare` script builds `lib/` automatically during install and pack, or run `pnpm build` manually.
 
 2. Install the local plugin package into the profile:
 
@@ -213,7 +213,7 @@ Prerequisites: a working `dsh` 0.3.0-rc.2 and a profile (referred to as `<profil
 
    - `dsh plugin` forwards its arguments to pnpm; a local directory is linked as `link:` and `dsh-advisor-plugin` is appended to that profile `package.json` `dsh.profile.bundles`.
    - On Windows, if `dsh` is not on `PATH`, use the full path (the Desktop build lives at `D:\DeepSeekHarness\resources\runtime\cli\bin\dsh.cmd`), or your launcher `dsh.cmd` wrapper.
-   - Installing source from GitHub/git requires pnpm ≥10 to authorize `prepare` builds for `dsh-advisor-plugin` in that profile `pnpm-workspace.yaml` (see the official DSH `publish` docs); this plugin declares no `prepare`, so a local directory link or a `pnpm pack` tarball is recommended.
+   - Installing source from GitHub/git runs the plugin `prepare` script, which builds `lib/` automatically; with pnpm ≥10 you may need to authorize it once in that profile `pnpm-workspace.yaml` (`allowBuilds: { dsh-advisor-plugin: true }`, see the official DSH `publish` docs).
 
 3. Verify only that the plugin layer is active (without starting):
 

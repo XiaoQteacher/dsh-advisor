@@ -205,7 +205,7 @@ dsh plugin --profile <profile> add ./dsh-advisor
    pnpm build
    ```
 
-   本仓库按 `.gitignore` 只收录源码（`lib/` 不入库），克隆后必须先执行上述构建再安装；`pnpm pack` 出的 tarball 也会经 `prepack` 自动构建。
+   本仓库按 `.gitignore` 只收录源码（`lib/` 不入库）；安装与打包时 `prepare` 脚本会自动构建 `lib/`，也可手动执行上述 `pnpm build`。
 
 2. 把本地插件包安装进 profile：
 
@@ -215,7 +215,7 @@ dsh plugin --profile <profile> add ./dsh-advisor
 
    - `dsh plugin` 会把参数转发给 pnpm；本地目录以 `link:` 方式链接，并把 `dsh-advisor-plugin` 追加进该 profile `package.json` 的 `dsh.profile.bundles`。
    - Windows 下若 `dsh` 不在 `PATH`，使用完整路径（Desktop 版为 `D:\DeepSeekHarness\resources\runtime\cli\bin\dsh.cmd`），或启动器的 `dsh.cmd` 封装。
-   - 若从 GitHub/git 安装源码，pnpm ≥10 需要在该 profile 的 `pnpm-workspace.yaml` 中给 `dsh-advisor-plugin` 授权 `prepare` 构建（见 DSH 官方 `publish` 文档）；本插件未声明 `prepare`，推荐本地目录链接或 `pnpm pack` 的 tarball。
+   - 从 GitHub/git 安装源码时会执行插件的 `prepare` 脚本自动构建 `lib/`；pnpm ≥10 可能需要在该 profile 的 `pnpm-workspace.yaml` 中授权一次（`allowBuilds: { dsh-advisor-plugin: true }`，见 DSH 官方 `publish` 文档）。
 
 3. 只验证插件层是否生效（不启动）：
 
