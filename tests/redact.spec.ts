@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { redactSecrets, scrubSecrets } from '../src/redact.ts'
-import { FAKE_DEEPSEEK_KEY_A, FAKE_DEEPSEEK_KEY_B } from './helpers.ts'
+import { FAKE_DEEPSEEK_KEY_A, FAKE_DEEPSEEK_KEY_B, FAKE_GOOGLE_KEY } from './helpers.ts'
 
 describe('redactSecrets', () => {
   it('redacts common provider key shapes', () => {
@@ -11,7 +11,7 @@ describe('redactSecrets', () => {
       'github_pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuvwxyz',
       'slack xoxb-1234567890-abcdefghijkl',
       'aws AKIAIOSFODNN7EXAMPLE',
-      'google AIzaSyA1234567890abcdefghijklmnopqrstuv',
+      'google ' + FAKE_GOOGLE_KEY,
     ].join('\n')
     const result = redactSecrets(input)
     expect(result.text).not.toContain('sk-0123456789abcdef')

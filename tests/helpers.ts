@@ -152,3 +152,5 @@ const HEX16_C = 'fedcba9876543210'
 export const FAKE_DEEPSEEK_KEY_A = 'sk-' + HEX16_A + HEX16_A
 export const FAKE_DEEPSEEK_KEY_B = 'sk-' + HEX16_B + HEX16_B
 export const FAKE_DEEPSEEK_KEY_C = 'sk-' + HEX16_C + HEX16_C
+/** Same runtime value as before, assembled so no contiguous AIza literal sits in the source. */
+export const FAKE_GOOGLE_KEY = 'AIza' + 'SyA1234567890abcdefghijklmnopqrstuv'
