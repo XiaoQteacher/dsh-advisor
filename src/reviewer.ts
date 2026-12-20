@@ -44,6 +44,13 @@ export interface ReviewerRequest {
   /** Internal deadline in milliseconds; `0` or less disables it. */
   readonly timeoutMs: number
   readonly maxTokens?: number
+  /**
+   * Character budget enforced while streaming: once the collected advice
+   * reaches it, generation is aborted (the request signal fires) and the
+   * partial advice is returned with `truncated: true`. Omitted or `0` disables
+   * the in-stream cap.
+   */
+  readonly maxAdviceChars?: number
   /** Session whose call transcript is being reviewed, forwarded for routing/telemetry. */
   readonly sessionId?: string
   /** Transport-only purpose marker for auxiliary requests. */
@@ -54,6 +61,8 @@ export interface ReviewerSuccess {
   readonly ok: true
   readonly advice: string
   readonly finishReason: string
+  /** True when generation was stopped early at the caller's advice budget. */
+  readonly truncated?: boolean
   readonly usage?: TokenUsageLike
 }
 
@@ -162,6 +171,12 @@ function adviceFromState(state: StreamState): string {
   return raw.trim()
 }
 
+/** Characters of advice collected so far (mirrors what `adviceFromState` will return). */
+function adviceCharCount(state: StreamState): number {
+  if (state.sawTextDelta) return state.deltaText.length
+  return state.finalTextBlocks.reduce((total, block) => total + block.length, 0)
+}
+
 /**
  * Call the reviewer model through the streaming LLM seam and collect its text.
  *
@@ -249,6 +264,10 @@ export async function callReviewer(request: ReviewerRequest): Promise<ReviewerOu
   let thrown: unknown
   let abortedByRace = false
   let sawFinishChunk = false
+  let truncatedByLimit = false
+  const adviceBudget = request.maxAdviceChars !== undefined && request.maxAdviceChars > 0
+    ? request.maxAdviceChars
+    : undefined
   try {
     iterator = llm.stream(options)[Symbol.asyncIterator]()
     while (true) {
@@ -269,11 +288,18 @@ export async function callReviewer(request: ReviewerRequest): Promise<ReviewerOu
         sawFinishChunk = true
         break
       }
+      if (adviceBudget !== undefined && adviceCharCount(state) >= adviceBudget) {
+        // Stop generation as soon as the advice budget is reached instead of
+        // letting the model run to completion and truncating afterwards.
+        truncatedByLimit = true
+        if (!controller.signal.aborted) controller.abort()
+        break
+      }
     }
   } catch (error) {
     thrown = error
   } finally {
-    if (iterator !== undefined && (abortedByRace || sawFinishChunk)) {
+    if (iterator !== undefined && (abortedByRace || sawFinishChunk || truncatedByLimit)) {
       try {
         const returned = iterator.return?.()
         if (returned !== undefined && typeof (returned as PromiseLike<unknown>).then === 'function') {
@@ -288,6 +314,18 @@ export async function callReviewer(request: ReviewerRequest): Promise<ReviewerOu
 
   if (externalAlreadyAborted || timedOut || abortedByRace || isSignalAborted(signal)) {
     return abortedFailure()
+  }
+
+  if (truncatedByLimit) {
+    // The abort above was our own budget stop, not a failure: return the
+    // partial advice and let the caller trim it to the exact character cap.
+    return {
+      ok: true,
+      advice: adviceFromState(state),
+      finishReason: 'truncated',
+      truncated: true,
+      ...state.usage === undefined ? {} : { usage: state.usage },
+    }
   }
 
   const finish = state.finish

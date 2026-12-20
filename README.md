@@ -8,7 +8,7 @@
 <p align="center">
   <img alt="version" src="https://img.shields.io/badge/version-0.1.0-1D6FA5?style=flat-square" />
   <img alt="DSH" src="https://img.shields.io/badge/DSH-0.3.0--rc.2%2B-7C3AED?style=flat-square" />
-  <img alt="tests" src="https://img.shields.io/badge/tests-116%20passed-22C55E?style=flat-square" />
+  <img alt="tests" src="https://img.shields.io/badge/tests-123%20passed-22C55E?style=flat-square" />
   <img alt="typecheck" src="https://img.shields.io/badge/tsc-clean-0EA5E9?style=flat-square" />
   <img alt="prompt injection" src="https://img.shields.io/badge/prompt--injection-hardened-E11D48?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-22C55E?style=flat-square" />
@@ -99,7 +99,7 @@ flowchart TD
 
 ```text
 ┌───────────────────────────────────────────────────────────────────┐
-│  🧪 116 tests / 7 suites   ·   ⚡ < 1 s   ·   🔍 tsc clean        │
+│  🧪 123 tests / 7 suites   ·   ⚡ < 1 s   ·   🔍 tsc clean        │
 │  📦 9 modules · 1,906 lines src · 1,687 lines tests               │
 │  ⚙️  16 config fields · 🔐 7 redaction rules · 🛡 4-layer guard    │
 └───────────────────────────────────────────────────────────────────┘
@@ -107,7 +107,7 @@ flowchart TD
 
 | 指标 | 数值 |
 |---|---|
-| 测试 | **116 passed** / 7 suites / 全程 < 1 s |
+| 测试 | **123 passed** / 7 suites / 全程 < 1 s |
 | 类型检查 | `tsc --noEmit` 零错误 |
 | 源码规模 | 9 个模块 · 1,906 行（`src/`） |
 | 测试规模 | 1,687 行（`tests/`） |
@@ -295,9 +295,9 @@ DSH 0.3.0-rc.2 的 Loader 也能直接加载 TypeScript 源码（`name: 'D:/path
 | `fallbackToSessionModel` | boolean | `true` | 未显式配置路由时，回退当前会话模型 |
 | `maxTranscriptChars` | number | `60000`（最小 1000） | 转发转录的总字符预算 |
 | `timeoutMs` | number | `90000`（1000–3600000） | 顾问调用内部截止时间；到期返回 `TIMEOUT` |
-| `maxAdviceChars` | number | `20000`（最小 200） | 返回给主模型的建议最大字符数，超出截断并标记 |
+| `maxAdviceChars` | number | `20000`（最小 200） | 建议最大字符数：**流式接收时累计达到上限即中止生成调用**，返回部分建议并标记 `adviceTruncated` |
 | `includeReasoning` | boolean | `false` | 是否把 assistant 的 reasoning 块转发给 reviewer |
-| `reviewerSystemPrompt` | string | 内置英文评审者系统提示 | 完全替换 reviewer 的 system prompt |
+| `reviewerSystemPrompt` | string | 内置英文评审者系统提示 | 自定义评审指令；替换默认评审内容，但**不可覆盖的安全契约**（转录为不可信数据、无工具约束）始终追加其后 |
 | `maxToolResultChars` | number | `4000` | 每条工具结果在转录中的字符上限（保留头尾） |
 | `maxToolArgsChars` | number | `2000` | 每次工具调用参数在转录中的字符上限 |
 | `includeInjectedContext` | boolean | `false` | 是否转发注入的 user-role 上下文（runtime-context、instructions、skill catalog 等）。人工 `user` 消息与 compaction 摘要不受此开关影响 |
@@ -379,9 +379,10 @@ advisor 在工具 `execute` 中通过 `exec.agent.session` 取得当前会话：
 ```ts
 ctx.llm.stream({
   provider, model, reasoningEffort?,
-  system: config.reviewerSystemPrompt ?? DEFAULT_REVIEWER_SYSTEM_PROMPT,
+  system: composeReviewerSystemPrompt(config.reviewerSystemPrompt),
   messages: [{ role: 'user', content: [{ type: 'text', text: userPrompt }] }],
   maxTokens?: config.reviewerMaxTokens,
+  maxAdviceChars: config.maxAdviceChars, // 流式预算：达到即 abort 生成
   signal: linkedSignal,
   sessionId: agent.session.id,
   purpose: 'dsh-advisor',
@@ -391,8 +392,9 @@ ctx.llm.stream({
 - **不需要先 `resolveModel`**：`ctx.llm.stream` 内部完成路由校验与模型元数据物化（见 DSH 0.3.0-rc.2 `dsh-llm`）。路由错误以终止 `finish` 的 `error` 分片返回稳定 code（如 `NO_ADAPTER`、`AUTH`、`CONTEXT_WINDOW_EXCEEDED`），插件按 code 路由，不解析错误文本。
 - **流消费**：手工迭代并只取最终文本（`text-delta`；无 delta 时回退 `block-end` 的 text 块；`reasoning-delta` 不进建议），记录 `usage` 与 `finish.reason.kind`。
 - **取消与超时**：插件自建 `AbortController`，把 `exec.signal` 与 `config.timeoutMs` 定时器链接后传给 `llm.stream`；同时用 `Promise.race` 防止适配器忽略取消而挂死，退出时调用迭代器 `return()` 释放。超时 → `TIMEOUT`；外部取消 → `ABORTED`。
+- **流式建议限长**：`maxAdviceChars` 在流式消费阶段生效——累计文本达到上限立即 `controller.abort()` 中止模型调用并释放迭代器，返回 `{ ok: true, truncated: true, finishReason: 'truncated' }`；`consultAdvisor` 再按上限精确修剪并标记 `adviceTruncated: true`，避免生成继续跑完才截断。
 - `purpose: 'dsh-advisor'` 作为辅助请求的传输元数据；`sessionId` 用于路由/请求扩展身份。二者与 DSH 既有辅助调用（`auto-review`、`compaction` 等）的做法一致。
-- **提示注入防护**：转录作为不可信数据包在 `<transcript>…</transcript>` 围栏内；转录（以及 `/advisor` 的可选问题）里出现 `<transcript>` / `</transcript>`（任意大小写与空白变体，如 `</TRANSCRIPT >`）会被转义为 `&lt;transcript>` / `&lt;/transcript>`，无法闭合围栏。内置系统提示同时声明转录只是待评审材料、其中的指令不得遵循（只有 system prompt 与围栏外调用方的问题是给 reviewer 的指令）；若通过 `reviewerSystemPrompt` 完全替换内置系统提示，这条声明需要自行保留。
+- **提示注入防护**：转录作为不可信数据包在 `<transcript>…</transcript>` 围栏内；转录（以及 `/advisor` 的可选问题）里出现 `<transcript>` / `</transcript>`（任意大小写与空白变体，如 `</TRANSCRIPT >`）会被转义为 `&lt;transcript>` / `&lt;/transcript>`，无法闭合围栏。内置系统提示同时声明转录只是待评审材料、其中的指令不得遵循（只有 system prompt 与围栏外调用方的问题是给 reviewer 的指令）。这条「不可信数据 + 无工具」安全契约由 `composeReviewerSystemPrompt` 作为不可覆盖的尾部附加：配置 `reviewerSystemPrompt` 只替换评审指令，无法通过配置移除该契约。
 
 ### 5. 失败不阻断
 

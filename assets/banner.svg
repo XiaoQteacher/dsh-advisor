@@ -32,7 +32,7 @@
   <text x="330" y="150" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="86" font-weight="700" letter-spacing="8" fill="url(#ttl)">DSH-ADVISOR</text>
   <text x="334" y="198" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="26" fill="#9FB3C8">Independent Reviewer Advisor · DeepSeek Harness Plugin</text>
   <g font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="18">
-    <g><rect x="334" y="236" width="216" height="40" rx="20" fill="#0B1E33" stroke="#22C55E"/><text x="442" y="262" fill="#22C55E" text-anchor="middle">116 tests passed</text></g>
+    <g><rect x="334" y="236" width="216" height="40" rx="20" fill="#0B1E33" stroke="#22C55E"/><text x="442" y="262" fill="#22C55E" text-anchor="middle">123 tests passed</text></g>
     <g><rect x="566" y="236" width="272" height="40" rx="20" fill="#0B1E33" stroke="#E11D48"/><text x="702" y="262" fill="#FDA4AF" text-anchor="middle">prompt-injection hardened</text></g>
     <g><rect x="854" y="236" width="196" height="40" rx="20" fill="#0B1E33" stroke="#38BDF8"/><text x="952" y="262" fill="#7DD3FC" text-anchor="middle">failure-proof</text></g>
   </g>

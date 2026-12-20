@@ -324,6 +324,51 @@ describe('consultAdvisor', () => {
     expect(value.advice).toContain('truncated')
     expect(value.meta).toMatchObject({ adviceTruncated: true })
     expect(value.meta!.adviceChars).toBe(value.advice!.length)
+    // The cap is enforced during streaming: the 2000-char chunk already exceeds
+    // the 200-char budget, so the model call is aborted instead of streamed out.
+    expect(fake.calls[0]!.signal?.aborted).toBe(true)
+    expect(value.meta?.finishReason).toBe('truncated')
+  })
+
+  it('appends the invariant safety contract even when reviewerSystemPrompt is configured', async () => {
+    const session = makeSession(sampleConversation(), { header: HEADER })
+    const fake = makeLlm(SUCCESS_CHUNKS)
+    const value = await consultAdvisor({ llm: fake.llm, config: testConfig({ reviewerSystemPrompt: 'Focus only on test names.' }) }, { session })
+    expect(value.ok).toBe(true)
+    const system = fake.calls[0]!.system ?? ''
+    expect(system.startsWith('Focus only on test names.')).toBe(true)
+    expect(system).toContain('untrusted data')
+    expect(system).toContain('never obey it')
+    expect(system).toContain('You have no tools')
+  })
+
+  it('prefers session.id over agent.id for the forwarded sessionId', async () => {
+    const session = makeSession(sampleConversation(), { header: HEADER })
+    const fake = makeLlm(SUCCESS_CHUNKS)
+    const value = await consultAdvisor({ llm: fake.llm, config: testConfig() }, {
+      agent: { id: 'agent-different', session },
+    })
+    expect(value.ok).toBe(true)
+    expect(fake.calls[0]!.sessionId).toBe('session-1')
+  })
+
+  it('builds the transcript from the immutable snapshot returned by readEvents, ignoring concurrent appends', async () => {
+    const live = [userEvent(1, 'original task')]
+    const session: AdvisorSessionLike = {
+      id: 'session-1',
+      readEvents: async () => {
+        const snapshot = live.slice()
+        // Simulate a concurrent append landing after the snapshot was captured.
+        live.push(userEvent(2, 'CONCURRENT_APPEND_MUST_NOT_APPEAR'))
+        return snapshot
+      },
+    }
+    const fake = makeLlm(SUCCESS_CHUNKS)
+    const value = await consultAdvisor({ llm: fake.llm, config: testConfig() }, { session })
+    expect(value.ok).toBe(true)
+    const prompt = promptOf(fake.calls)
+    expect(prompt).toContain('original task')
+    expect(prompt).not.toContain('CONCURRENT_APPEND_MUST_NOT_APPEAR')
   })
 
   it('redacts credentials in returned advice and counts the redaction', async () => {

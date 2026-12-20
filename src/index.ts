@@ -216,6 +216,9 @@ export function apply(ctx: Context, config: AdvisorConfig): void {
       },
     },
     timeoutMs: resolved.timeoutMs + 5_000,
+    // Read-only consultation: safe to overlap with sibling tool calls. The
+    // transcript comes from readEvents(), which captures an immutable prefix
+    // when called, so later appends cannot change the consulted snapshot.
     isConcurrencySafe: () => true,
     async execute(_args, exec) {
       const agent = exec.agent as unknown as AdvisorAgentLike | undefined

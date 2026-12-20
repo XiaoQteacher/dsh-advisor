@@ -78,6 +78,22 @@ describe('redactSecrets', () => {
     expect(result.redactions).toBe(0)
   })
 
+  it('redacts sensitive keys inside JSON objects and quoted YAML values', () => {
+    const input = [
+      '{"api_key": "abcdef123456", "nested": {"client_secret": "fedcba654321"}}',
+      '"token":"abcdef123456"',
+      'api_key: "abcdef123456"',
+    ].join('\n')
+    const result = redactSecrets(input)
+    expect(result.text).not.toContain('abcdef123456')
+    expect(result.text).not.toContain('fedcba654321')
+    expect(result.redactions).toBe(4)
+    expect(result.text).toContain('"api_key": "[REDACTED]"')
+    expect(result.text).toContain('"client_secret": "[REDACTED]"')
+    expect(result.text).toContain('"token":"[REDACTED]"')
+    expect(result.text).toContain('api_key: "[REDACTED]"')
+  })
+
   it('is idempotent and does not double-count already-redacted values', () => {
     const first = redactSecrets('DEEPSEEK_API_KEY=' + FAKE_DEEPSEEK_KEY_B)
     const second = redactSecrets(first.text)

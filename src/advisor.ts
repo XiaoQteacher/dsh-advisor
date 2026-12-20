@@ -12,7 +12,7 @@
  */
 import type { ResolvedConfig } from './config.ts'
 import {
-  DEFAULT_REVIEWER_SYSTEM_PROMPT,
+  composeReviewerSystemPrompt,
   failureHint,
 } from './prompts.ts'
 import {
@@ -227,9 +227,11 @@ export async function consultAdvisor(deps: AdvisorEngineDeps, input: AdvisorCons
     if (session === undefined) {
       return failure('NO_ADVISOR_SESSION', 'No session is attached to this execution.')
     }
+    // Prefer the Session's own id; the Agent id is a Session-backed identity
+    // in DSH, but session.id is the semantically direct source.
     const sessionId = input.sessionId
-      ?? (typeof input.agent?.id === 'string' && input.agent.id.length > 0 ? input.agent.id : undefined)
       ?? (typeof session.id === 'string' && session.id.length > 0 ? session.id : undefined)
+      ?? (typeof input.agent?.id === 'string' && input.agent.id.length > 0 ? input.agent.id : undefined)
 
     let events: readonly TranscriptEvent[]
     try {
@@ -287,7 +289,7 @@ export async function consultAdvisor(deps: AdvisorEngineDeps, input: AdvisorCons
     if (input.question !== undefined && input.question.trim().length > 0) {
       question = redactSecrets(input.question.trim()).text
     }
-    const system = config.reviewerSystemPrompt ?? DEFAULT_REVIEWER_SYSTEM_PROMPT
+    const system = composeReviewerSystemPrompt(config.reviewerSystemPrompt)
     const userPrompt = buildReviewerUserPrompt(transcript.text, question)
     const outcome = await callReviewer({
       llm: deps.llm,
@@ -296,6 +298,7 @@ export async function consultAdvisor(deps: AdvisorEngineDeps, input: AdvisorCons
       userPrompt,
       ...input.signal === undefined ? {} : { signal: input.signal },
       timeoutMs: config.timeoutMs,
+      maxAdviceChars: config.maxAdviceChars,
       ...config.reviewerMaxTokens === undefined ? {} : { maxTokens: config.reviewerMaxTokens },
       ...sessionId === undefined ? {} : { sessionId },
       purpose: input.purpose ?? DEFAULT_PURPOSE,
@@ -310,7 +313,7 @@ export async function consultAdvisor(deps: AdvisorEngineDeps, input: AdvisorCons
 
     const adviceScrub = redactSecrets(outcome.advice)
     let advice = adviceScrub.text
-    const adviceTruncated = advice.length > config.maxAdviceChars
+    const adviceTruncated = outcome.truncated === true || advice.length > config.maxAdviceChars
     if (adviceTruncated) advice = truncateEnd(advice, config.maxAdviceChars)
     if (advice.trim().length === 0) {
       return failure('EMPTY_RESPONSE', 'The reviewer advice was empty after scrubbing.', {

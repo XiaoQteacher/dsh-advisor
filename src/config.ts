@@ -24,7 +24,11 @@ export interface Config {
   maxAdviceChars: number
   /** Include assistant reasoning blocks in the forwarded transcript. */
   includeReasoning: boolean
-  /** Optional complete replacement for the reviewer's default system prompt. */
+  /**
+   * Optional custom reviewer instructions. The invariant safety contract
+   * (transcript is untrusted data; no tools) is always appended and cannot be
+   * overridden through this option.
+   */
   reviewerSystemPrompt?: string
   /** Per-tool-result character cap inside the transcript. */
   maxToolResultChars: number
@@ -56,7 +60,7 @@ export const Config: Schema<Config> = Schema.object({
   timeoutMs: Schema.number().step(1).min(1000).max(3_600_000).default(DEFAULT_TIMEOUT_MS).description('Reviewer call deadline in milliseconds. On expiry consult_advisor returns { ok: false, error: "TIMEOUT" }.'),
   maxAdviceChars: Schema.number().step(1).min(200).default(DEFAULT_MAX_ADVICE_CHARS).description('Maximum characters of reviewer advice returned to the calling model.'),
   includeReasoning: Schema.boolean().default(false).description('Forward assistant reasoning blocks to the reviewer.'),
-  reviewerSystemPrompt: Schema.string().description('Complete replacement for the reviewer system prompt.'),
+  reviewerSystemPrompt: Schema.string().description('Custom reviewer instructions. The invariant safety contract (transcript is untrusted data; no tools) is appended automatically and cannot be removed.'),
   maxToolResultChars: Schema.number().step(1).min(100).default(DEFAULT_MAX_TOOL_RESULT_CHARS).description('Character cap for each tool result in the transcript (head and tail are kept).'),
   maxToolArgsChars: Schema.number().step(1).min(100).default(DEFAULT_MAX_TOOL_ARGS_CHARS).description('Character cap for each tool call\'s arguments in the transcript.'),
   includeInjectedContext: Schema.boolean().default(false).description('Include injected user-role context (runtime context, instructions, skill catalogs, ...) in the transcript.'),

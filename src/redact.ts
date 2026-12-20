@@ -78,7 +78,9 @@ const RULES: readonly RedactionRule[] = [
   },
   {
     id: 'key-value-secret',
-    pattern: /(?<![A-Za-z0-9])((?:api[_-]?key|access[_-]?key|secret[_-]?key|client[_-]?secret|private[_-]?key|refresh[_-]?token|access[_-]?token|auth[_-]?token|id[_-]?token|bearer[_-]?token|authorization|token|secret|password|passwd|credential|credentials)\s*[:=]\s*)(["']?)(?!\[REDACTED\])([^\s"'`,;]{8,})\2/gi,
+    // Allows a quoted key (JSON: `"api_key": "..."`), optional whitespace,
+    // and a quoted value; also covers unquoted YAML/kv (`api_key: value`).
+    pattern: /(?<![A-Za-z0-9])((?:api[_-]?key|access[_-]?key|secret[_-]?key|client[_-]?secret|private[_-]?key|refresh[_-]?token|access[_-]?token|auth[_-]?token|id[_-]?token|bearer[_-]?token|authorization|token|secret|password|passwd|credential|credentials)\s*["']?\s*[:=]\s*)(["']?)(?!\[REDACTED\])([^\s"'`,;]{8,})\2/gi,
     replace: keepKey,
   },
 ]
