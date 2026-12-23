@@ -114,10 +114,14 @@ function errorDetail(error: unknown): string {
   }
 }
 
-/** Scrub and bound a diagnostic string before it is logged or returned. */
+/** Scrub, flatten line breaks and bound a diagnostic string before logging/returning. */
 export function sanitizeDetail(input: string): string {
-  const redacted = redactSecrets(input).text
-  return truncateEnd(redacted, 600)
+  const singleLine = redactSecrets(input).text.replace(/[\r\n]+/g, ' ')
+  return truncateEnd(singleLine, 600)
+}
+
+function logField(value: string): string {
+  return value.replace(/[\r\n]+/g, ' ').slice(0, 200)
 }
 
 function routeMeta(route: ReviewerRoute | undefined): AdvisorMeta {
@@ -178,8 +182,60 @@ async function readSessionEvents(session: AdvisorSessionLike): Promise<readonly 
   throw new AdvisorSessionError('SESSION_UNREADABLE', 'The session exposes neither readEvents() nor snapshotEvents().')
 }
 
+/**
+ * Bound the session-log read with the consultation deadline and caller signal.
+ * A hung readEvents() otherwise hangs the tool forever because the host's tool
+ * timeout wrapper waits for quiescence instead of racing the tool promise.
+ */
+function readSessionEventsBounded(
+  session: AdvisorSessionLike,
+  timeoutMs: number,
+  signal: AbortSignal | undefined,
+): Promise<readonly TranscriptEvent[]> {
+  return new Promise((resolve, reject) => {
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const settle = (action: () => void): void => {
+      if (settled) return
+      settled = true
+      if (timer !== undefined) clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+      action()
+    }
+    const onAbort = (): void => {
+      settle(() => reject(new AdvisorSessionError('ABORTED', 'The consultation was cancelled while reading the session.')))
+    }
+    if (signal?.aborted === true) {
+      onAbort()
+      return
+    }
+    timer = setTimeout(() => {
+      settle(() => reject(new AdvisorSessionError('TIMEOUT', `Session event read did not finish within ${timeoutMs} ms.`)))
+    }, Math.max(1, timeoutMs))
+    signal?.addEventListener('abort', onAbort, { once: true })
+    // Handle settlement directly so a late rejection after timeout/abort is
+    // always observed and never becomes an unhandled rejection.
+    void readSessionEvents(session).then(
+      events => settle(() => resolve(events)),
+      error => settle(() => reject(error)),
+    )
+  })
+}
+
 function logFailure(deps: AdvisorEngineDeps, message: string): void {
-  deps.logger?.warn?.(message)
+  try {
+    deps.logger?.warn?.(message)
+  } catch {
+    // Diagnostic logging must never turn a structured failure into a throw.
+  }
+}
+
+function logInfo(deps: AdvisorEngineDeps, message: string): void {
+  try {
+    deps.logger?.info?.(message)
+  } catch {
+    // Best-effort diagnostics.
+  }
 }
 
 /**
@@ -198,10 +254,12 @@ export async function consultAdvisor(deps: AdvisorEngineDeps, input: AdvisorCons
     detail?: string,
     extra?: { finishReason?: string; usage?: TokenUsageLike },
   ): AdvisorValue => {
+    const safeCode = logField(code) || 'ADVISOR_ERROR'
     const safeDetail = detail === undefined ? undefined : sanitizeDetail(detail)
+    const elapsed = Math.max(0, now() - startedAt)
     const meta = compactMeta({
       ...routeMeta(route),
-      elapsedMs: Math.max(0, now() - startedAt),
+      elapsedMs: elapsed,
       ...transcriptMeta(transcriptStats),
       ...(extra?.finishReason === undefined ? {} : { finishReason: extra.finishReason }),
       ...usageMeta(extra?.usage),
@@ -209,15 +267,15 @@ export async function consultAdvisor(deps: AdvisorEngineDeps, input: AdvisorCons
     })
     logFailure(
       deps,
-      `dsh-advisor: consultation failed code=${code}`
-      + `${route === undefined ? '' : ` provider=${route.provider} model=${route.model}`}`
-      + ` elapsedMs=${String(Math.max(0, now() - startedAt))}`
+      `dsh-advisor: consultation failed code=${safeCode}`
+      + `${route === undefined ? '' : ` provider=${logField(route.provider)} model=${logField(route.model)}`}`
+      + ` elapsedMs=${String(elapsed)}`
       + `${safeDetail === undefined || safeDetail.length === 0 ? '' : ` detail=${safeDetail}`}`,
     )
     return {
       ok: false,
-      error: code,
-      hint: failureHint(code),
+      error: safeCode,
+      hint: failureHint(safeCode),
       ...Object.keys(meta).length === 0 ? {} : { meta },
     }
   }
@@ -233,13 +291,17 @@ export async function consultAdvisor(deps: AdvisorEngineDeps, input: AdvisorCons
       ?? (typeof session.id === 'string' && session.id.length > 0 ? session.id : undefined)
       ?? (typeof input.agent?.id === 'string' && input.agent.id.length > 0 ? input.agent.id : undefined)
 
+    const preModelDeadlineAt = Date.now() + Math.max(1, config.timeoutMs)
     let events: readonly TranscriptEvent[]
     try {
-      events = await readSessionEvents(session)
+      events = await readSessionEventsBounded(session, config.timeoutMs, input.signal)
     } catch (error) {
       return failure(
         error instanceof AdvisorSessionError ? error.code : 'SESSION_READ_FAILED',
         errorDetail(error),
+        error instanceof AdvisorSessionError && error.code === 'TIMEOUT'
+          ? { finishReason: 'timeout' }
+          : error instanceof AdvisorSessionError && error.code === 'ABORTED' ? { finishReason: 'aborted' } : {},
       )
     }
 
@@ -265,6 +327,10 @@ export async function consultAdvisor(deps: AdvisorEngineDeps, input: AdvisorCons
     transcriptStats = transcript.meta
     if (transcript.meta.totalEntries === 0 || transcript.text.trim().length === 0) {
       return failure('NO_TRANSCRIPT', 'The session has no conversation content to send to the advisor yet.')
+    }
+    const remainingTimeoutMs = preModelDeadlineAt - Date.now()
+    if (remainingTimeoutMs <= 0) {
+      return failure('TIMEOUT', `The consultation exceeded its ${config.timeoutMs} ms deadline before the reviewer call.`, { finishReason: 'timeout' })
     }
 
     const agentSelection = readAgentSelection(input.agent)
@@ -297,7 +363,7 @@ export async function consultAdvisor(deps: AdvisorEngineDeps, input: AdvisorCons
       system,
       userPrompt,
       ...input.signal === undefined ? {} : { signal: input.signal },
-      timeoutMs: config.timeoutMs,
+      timeoutMs: remainingTimeoutMs,
       maxAdviceChars: config.maxAdviceChars,
       ...config.reviewerMaxTokens === undefined ? {} : { maxTokens: config.reviewerMaxTokens },
       ...sessionId === undefined ? {} : { sessionId },
@@ -336,8 +402,9 @@ export async function consultAdvisor(deps: AdvisorEngineDeps, input: AdvisorCons
       ...usageMeta(outcome.usage),
     })
     if (config.debug) {
-      deps.logger?.info?.(
-        `dsh-advisor: consultation ok provider=${route.provider} model=${route.model} elapsedMs=${String(elapsedMs)}`
+      logInfo(
+        deps,
+        `dsh-advisor: consultation ok provider=${logField(route.provider)} model=${logField(route.model)} elapsedMs=${String(elapsedMs)}`
         + ` transcriptEntries=${String(transcript.meta.totalEntries)} transcriptChars=${String(transcript.meta.transcriptChars)}`
         + ` transcriptTruncated=${String(transcript.meta.truncated)} adviceChars=${String(advice.length)}`,
       )
@@ -347,6 +414,9 @@ export async function consultAdvisor(deps: AdvisorEngineDeps, input: AdvisorCons
     return failure('ADVISOR_ERROR', errorDetail(error))
   }
 }
+
+/** Coalesce concurrent zero-argument tool calls on the same session snapshot. */
+const inFlightToolCalls = new WeakMap<object, { signal?: AbortSignal; promise: Promise<AdvisorValue> }>()
 
 /** Execute one `consult_advisor` tool call against `exec.agent.session`. */
 export async function runAdvisorTool(deps: AdvisorEngineDeps, exec: AdvisorToolExecLike): Promise<AdvisorValue> {
@@ -358,8 +428,22 @@ export async function runAdvisorTool(deps: AdvisorEngineDeps, exec: AdvisorToolE
     logFailure(deps, 'dsh-advisor: consultation failed code=NO_ADVISOR_SESSION (no agent session on tool execution)')
     return { ok: false, error: 'NO_ADVISOR_SESSION', hint: failureHint('NO_ADVISOR_SESSION') }
   }
-  return consultAdvisor(deps, {
+  const session = exec.agent.session
+  const signal = exec.signal
+  const existing = inFlightToolCalls.get(session)
+  // Only share a call whose cancellation signal is shared (or absent); an
+  // unrelated caller's abort must never be decided by a stranger's signal.
+  if (existing !== undefined && (existing.signal === signal || existing.signal === undefined || signal === undefined)) {
+    return existing.promise
+  }
+  const promise = consultAdvisor(deps, {
     agent: exec.agent,
-    ...exec.signal === undefined ? {} : { signal: exec.signal },
+    ...signal === undefined ? {} : { signal },
   })
+  inFlightToolCalls.set(session, { ...signal === undefined ? {} : { signal }, promise })
+  const clear = (): void => {
+    if (inFlightToolCalls.get(session)?.promise === promise) inFlightToolCalls.delete(session)
+  }
+  void promise.then(clear, clear)
+  return promise
 }

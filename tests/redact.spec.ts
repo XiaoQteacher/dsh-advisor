@@ -108,4 +108,47 @@ describe('redactSecrets', () => {
   it('scrubSecrets returns only text', () => {
     expect(scrubSecrets('token=verysecretvalue')).toBe('token=[REDACTED]')
   })
+
+  it('redacts quoted secrets containing spaces and stays idempotent', () => {
+    const input = [
+      'API_KEY="my secret passphrase with spaces"',
+      "AWS_SECRET_ACCESS_KEY = 'spaces in secret value'",
+      'password: "correct horse battery staple"',
+    ].join('\n')
+    const first = redactSecrets(input)
+    expect(first.text).not.toContain('passphrase')
+    expect(first.text).not.toContain('spaces in secret')
+    expect(first.text).not.toContain('correct horse')
+    expect(first.redactions).toBe(3)
+    expect(first.text).toContain('API_KEY="[REDACTED]"')
+    expect(first.text).toContain("AWS_SECRET_ACCESS_KEY = '[REDACTED]'")
+    expect(first.text).toContain('password: "[REDACTED]"')
+    const second = redactSecrets(first.text)
+    expect(second.text).toBe(first.text)
+    expect(second.redactions).toBe(0)
+  })
+
+  it('does not leave a tail after an escaped quote inside a JSON secret value', () => {
+    const input = '{"password":"abcdefghijk\\"TAILSECRET123"}'
+    const result = redactSecrets(input)
+    expect(result.redactions).toBe(1)
+    expect(result.text).toBe('{"password":"[REDACTED]"}')
+    expect(result.text).not.toContain('TAILSECRET123')
+  })
+
+  it('redacts the whole URL userinfo password even when it contains @', () => {
+    const result = redactSecrets('fetch https://user:secretpart1@secretpart2@example.com/repo.git')
+    expect(result.text).toBe('fetch https://user:[REDACTED]@example.com/repo.git')
+    expect(result.redactions).toBe(1)
+  })
+
+  it('handles thousands of unclosed PEM headers in linear time', () => {
+    const flood = '-----BEGIN PRIVATE KEY-----abcd'.repeat(9_600)
+    const started = performance.now()
+    const result = redactSecrets(flood)
+    const elapsed = performance.now() - started
+    expect(result.text).toBe(flood)
+    expect(result.redactions).toBe(0)
+    expect(elapsed).toBeLessThan(1_000)
+  })
 })

@@ -185,6 +185,17 @@ function shortId(id: string): string {
   return id.length <= 48 ? id : `${id.slice(0, 24)}…${id.slice(-12)}`
 }
 
+function toolErrorTag(rawError: unknown): string | undefined {
+  if (typeof rawError === 'string' && rawError.length > 0) return `[${rawError}]`
+  if (!isRecord(rawError)) return undefined
+  const code = typeof rawError.code === 'string' && rawError.code.length > 0 ? rawError.code : undefined
+  const reason = typeof rawError.reason === 'string' && rawError.reason.length > 0
+    ? rawError.reason
+    : typeof rawError.message === 'string' && rawError.message.length > 0 ? rawError.message : undefined
+  const detail = [code, reason].filter((part): part is string => part !== undefined).join(' — ')
+  return detail.length > 0 ? `[${detail}]` : undefined
+}
+
 /**
  * Pure projection of Session events into transcript entries (before redaction,
  * per-entry caps and the global budget). Unknown events are ignored, matching
@@ -216,6 +227,38 @@ export function deriveTranscriptEntries(
         })
         break
       }
+      case 'tool/ptc-dispatch': {
+        // Programmatic tool-calling (run_code) inner calls do NOT emit tool/call
+        // or tool/result events of their own. Each tool/ptc-dispatch record
+        // carries the inner arguments and their result together; expand it into
+        // a call + result pair so the reviewer sees real inner evidence.
+        const data = isRecord(event.data) ? event.data : {}
+        const subCallId = typeof data.subCallId === 'string' ? data.subCallId : ''
+        const name = typeof data.name === 'string' && data.name.length > 0 ? data.name : 'unknown'
+        if (subCallId.length > 0) callNames.set(subCallId, name)
+        const args = formatToolArguments(data.arguments)
+        entries.push({
+          kind: 'tool_call',
+          title: `Tool call: ${name}${subCallId.length > 0 ? ` (PTC id: ${shortId(subCallId)})` : ''}`,
+          body: args.length > 0 ? args : '(no arguments)',
+          ...seq === undefined ? {} : { seq },
+        })
+        const isError = data.isError === true
+        const content = typeof data.content === 'string'
+          ? data.content
+          : renderBlocks(Array.isArray(data.content) ? data.content as TranscriptContentBlock[] : undefined, false)
+        let body = content.trim()
+        const errorTag = toolErrorTag(data.error)
+        if (errorTag !== undefined) body = body.length > 0 ? `${errorTag}\n${body}` : errorTag
+        if (body.length === 0) body = '(empty result)'
+        entries.push({
+          kind: 'tool_result',
+          title: `Tool result: ${name}${isError ? ' (error)' : ''}${subCallId.length > 0 ? ` (PTC id: ${shortId(subCallId)})` : ''}`,
+          body,
+          ...seq === undefined ? {} : { seq },
+        })
+        break
+      }
       case 'user/message': {
         const message = projectMessage(event, project)
         if (message === null) break
@@ -223,7 +266,7 @@ export function deriveTranscriptEntries(
         const body = renderBlocks(message.content, false).trim()
         if (body.length === 0) break
         const sourceKind = typeof message.source?.kind === 'string' ? message.source.kind : undefined
-        if (isReplacementSurfaceOp(event.surfaceOp)) {
+        if (isReplacementSurfaceOp(event.surfaceOp) && (sourceKind === undefined || sourceKind === 'compaction')) {
           entries.push({
             kind: 'summary',
             title: 'Context summary (compaction replaced earlier context in the main model\'s view)',
@@ -258,14 +301,14 @@ export function deriveTranscriptEntries(
         const callId = typeof message.toolCallId === 'string' ? message.toolCallId : ''
         const name = callId.length > 0 && callNames.has(callId) ? callNames.get(callId)! : 'unknown'
         const isError = message.isError === true
-        let body = renderBlocks(message.content, false).trim()
-        const error = isRecord(event.data) && isRecord(event.data.error) ? event.data.error : undefined
-        if (error !== undefined) {
-          const errorCode = typeof error.code === 'string' ? error.code : undefined
-          const errorReason = typeof error.reason === 'string' ? error.reason : undefined
-          const detail = [errorCode, errorReason].filter((part): part is string => part !== undefined && part.length > 0).join(' — ')
-          if (detail.length > 0) body = body.length > 0 ? `[${detail}]\n${body}` : `[${detail}]`
-        }
+        // Prior advisor outputs are reviewer opinions, not empirical tool
+        // evidence; replaying them in full anchors later consultations and
+        // consumes budget that belongs to real tool output. Keep failures.
+        let body = name === 'consult_advisor' && !isError
+          ? '[earlier advisor advice omitted to avoid reviewer anchoring]'
+          : renderBlocks(message.content, false).trim()
+        const errorTag = isRecord(event.data) ? toolErrorTag(event.data.error) : undefined
+        if (errorTag !== undefined) body = body.length > 0 ? `${errorTag}\n${body}` : errorTag
         if (body.length === 0) body = '(empty result)'
         entries.push({
           kind: 'tool_result',
@@ -338,11 +381,25 @@ export interface TranscriptBudgetResult {
   readonly truncated: boolean
 }
 
+function countEntriesIntersectingPrefix(rendered: readonly string[], prefixLength: number): number {
+  if (prefixLength <= 0) return 0
+  let used = 0
+  let count = 0
+  for (const text of rendered) {
+    if (used >= prefixLength) break
+    count++
+    used += text.length + ENTRY_SEPARATOR.length
+  }
+  return count
+}
+
 /**
  * Fit rendered entries into `maxChars` characters, keeping the earliest task
  * description (the first human user entry, or the first ordinary entry when
  * there is none) and as much of the newest progress as fits. Omitted entries
  * are replaced by one explicit marker carrying the omitted count and size.
+ * Tail collection skips only the chosen head anchor (never every entry before
+ * it), so a late or sole user message at the end cannot collapse the budget.
  */
 export function applyTranscriptBudget(entries: readonly TranscriptEntry[], maxChars: number): TranscriptBudgetResult {
   const rendered = entries.map(renderEntry)
@@ -370,7 +427,9 @@ export function applyTranscriptBudget(entries: readonly TranscriptEntry[], maxCh
   // single head slice rather than producing a confusing fragment.
   if (maxChars < worstReserve + 80) {
     const text = truncateEnd(rendered.join(ENTRY_SEPARATOR), maxChars)
-    const included = text.length > 0 ? 1 : 0
+    const markerAt = text.indexOf('\n…[truncated;')
+    const prefixLength = markerAt >= 0 ? markerAt : text.length
+    const included = countEntriesIntersectingPrefix(rendered, prefixLength)
     return {
       text,
       totalEntries,
@@ -394,19 +453,21 @@ export function applyTranscriptBudget(entries: readonly TranscriptEntry[], maxCh
 
   let tailUsed = 0
   const tail: { index: number; text: string }[] = []
-  for (let i = totalEntries - 1; i > headIndex; i--) {
+  for (let i = totalEntries - 1; i >= 0; i--) {
+    if (i === headIndex) continue
     const length = rendered[i]!.length + (tail.length > 0 ? ENTRY_SEPARATOR.length : 0)
     if (tailUsed + length > tailBudget) break
     tail.unshift({ index: i, text: rendered[i]! })
     tailUsed += length
   }
   if (tail.length === 0 && tailBudget >= 20) {
-    // The newest entry alone is larger than the remaining tail budget: keep its
-    // head so the newest progress is still represented.
-    const lastIndex = totalEntries - 1
-    if (lastIndex > headIndex) {
-      const text = truncateEnd(rendered[lastIndex]!, tailBudget)
-      if (text.length > 0) tail.push({ index: lastIndex, text })
+    // The newest non-head entry alone is larger than the remaining tail budget:
+    // keep its head so the newest progress is still represented.
+    for (let i = totalEntries - 1; i >= 0; i--) {
+      if (i === headIndex) continue
+      const text = truncateEnd(rendered[i]!, tailBudget)
+      if (text.length > 0) tail.push({ index: i, text })
+      break
     }
   }
 
@@ -429,7 +490,7 @@ export function applyTranscriptBudget(entries: readonly TranscriptEntry[], maxCh
   return {
     text,
     totalEntries,
-    includedEntries: 1 + tail.length,
+    includedEntries: included.size,
     omittedEntries,
     totalChars,
     truncated: true,
@@ -462,12 +523,22 @@ export function buildTranscript(
 
   const budget = applyTranscriptBudget(cleaned, options.maxTranscriptChars)
   const counts = {
-    userMessages: cleaned.filter(entry => entry.kind === 'user').length,
-    injectedContexts: cleaned.filter(entry => entry.kind === 'injected').length,
-    assistantMessages: cleaned.filter(entry => entry.kind === 'assistant').length,
-    toolCalls: cleaned.filter(entry => entry.kind === 'tool_call').length,
-    toolResults: cleaned.filter(entry => entry.kind === 'tool_result').length,
-    compactionSummaries: cleaned.filter(entry => entry.kind === 'summary').length,
+    userMessages: 0,
+    injectedContexts: 0,
+    assistantMessages: 0,
+    toolCalls: 0,
+    toolResults: 0,
+    compactionSummaries: 0,
+  }
+  for (const entry of cleaned) {
+    switch (entry.kind) {
+      case 'user': counts.userMessages++; break
+      case 'injected': counts.injectedContexts++; break
+      case 'assistant': counts.assistantMessages++; break
+      case 'tool_call': counts.toolCalls++; break
+      case 'tool_result': counts.toolResults++; break
+      case 'summary': counts.compactionSummaries++; break
+    }
   }
   return {
     text: budget.text,

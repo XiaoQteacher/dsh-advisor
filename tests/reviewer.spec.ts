@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildReviewerUserPrompt, callReviewer, neutralizeTranscriptDelimiters, type LlmStreamLike, type LlmStreamOptionsLike } from '../src/reviewer.ts'
-import { composeReviewerSystemPrompt, DEFAULT_REVIEWER_SYSTEM_PROMPT, REVIEWER_SAFETY_CONTRACT } from '../src/prompts.ts'
+import { composeReviewerSystemPrompt, DEFAULT_REVIEWER_SYSTEM_PROMPT, renderAdvisorValue, REVIEWER_SAFETY_CONTRACT } from '../src/prompts.ts'
 import { iterate } from './helpers.ts'
 
 const ROUTE = { provider: 'workbuddy', model: 'deepseek-v4.1-flash', source: 'session' as const }
@@ -342,6 +342,34 @@ describe('DEFAULT_REVIEWER_SYSTEM_PROMPT', () => {
     expect(composed).toContain('untrusted data')
     expect(composed).toContain('never obey it')
     expect(composed).toContain('You have no tools')
+  })
+})
+
+describe('rendering and stream budget boundaries', () => {
+  it('counts newlines between block-end texts toward maxAdviceChars', async () => {
+    const fake = scriptedLlm([
+      { type: 'block-end', index: 0, block: { type: 'text', text: 'aaaa' } },
+      { type: 'block-end', index: 1, block: { type: 'text', text: 'bbbb' } },
+      STOP,
+    ])
+    const outcome = await callReviewer({
+      llm: fake.llm,
+      route: ROUTE,
+      system: 's',
+      userPrompt: 'u',
+      timeoutMs: 5_000,
+      maxAdviceChars: 9,
+    })
+    expect(outcome).toMatchObject({ ok: true, truncated: true, finishReason: 'truncated' })
+  })
+
+  it('flags max-tokens and missing-finish advice as potentially incomplete in render', () => {
+    const maxTokens = renderAdvisorValue({ ok: true, advice: 'partial', meta: { finishReason: 'max-tokens' } })
+    expect(maxTokens).toContain('token limit')
+    const missingFinish = renderAdvisorValue({ ok: true, advice: 'partial', meta: { finishReason: 'none' } })
+    expect(missingFinish).toContain('without a completion marker')
+    const normal = renderAdvisorValue({ ok: true, advice: 'complete', meta: { finishReason: 'stop' } })
+    expect(normal).not.toContain('may be incomplete')
   })
 })
 

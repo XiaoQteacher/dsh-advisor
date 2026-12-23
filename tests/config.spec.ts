@@ -92,4 +92,18 @@ describe('validateConfig', () => {
     expect(() => validateConfig(resolveConfig({ timeoutMs: 999 }))).toThrow(/timeoutMs/)
     expect(() => validateConfig(resolveConfig({ maxAdviceChars: 199 }))).toThrow(/maxAdviceChars/)
   })
+
+  it('rejects non-finite, non-integer and out-of-range numbers when called directly', () => {
+    expect(() => validateConfig(resolveConfig({ maxTranscriptChars: Number.NaN }))).toThrow(/maxTranscriptChars/)
+    expect(() => validateConfig(resolveConfig({ timeoutMs: Number.POSITIVE_INFINITY }))).toThrow(/timeoutMs/)
+    expect(() => validateConfig(resolveConfig({ timeoutMs: 3_600_001 }))).toThrow(/timeoutMs/)
+    expect(() => validateConfig(resolveConfig({ timeoutMs: 1000.5 }))).toThrow(/timeoutMs/)
+    expect(() => validateConfig(resolveConfig({ maxAdviceChars: Number.NaN }))).toThrow(/maxAdviceChars/)
+    expect(() => validateConfig(resolveConfig({ maxToolResultChars: -1 }))).toThrow(/maxToolResultChars/)
+    expect(() => validateConfig(resolveConfig({ maxToolResultChars: 99 }))).toThrow(/maxToolResultChars/)
+    expect(() => validateConfig(resolveConfig({ maxToolArgsChars: 0 }))).toThrow(/maxToolArgsChars/)
+    expect(() => validateConfig(resolveConfig({ reviewerMaxTokens: 0 }))).toThrow(/reviewerMaxTokens/)
+    expect(() => validateConfig(resolveConfig({ reviewerMaxTokens: 1.5 }))).toThrow(/reviewerMaxTokens/)
+    expect(() => validateConfig(resolveConfig({ reviewerMaxTokens: Number.NaN }))).toThrow(/reviewerMaxTokens/)
+  })
 })

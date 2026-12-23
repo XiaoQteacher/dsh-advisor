@@ -10,7 +10,8 @@
  * no registrations behind.
  */
 import type { Context } from '@deepseek-ai/cordis'
-import { defineTool, type ToolResult } from '@deepseek-ai/dsh-tools'
+import type { LlmRuntime } from '@deepseek-ai/dsh-llm' // brings Context.llm type augmentation
+import { defineTool, type ToolDefinition, type ToolResult } from '@deepseek-ai/dsh-tools'
 import {
   resolveConfig,
   validateConfig,
@@ -20,13 +21,12 @@ import {
 import {
   consultAdvisor,
   runAdvisorTool,
-  sanitizeDetail,
   type AdvisorAgentLike,
   type AdvisorEngineDeps,
   type AdvisorLogger,
 } from './advisor.ts'
 import type { DefaultModelSelection } from './route.ts'
-import type { LlmStreamLike } from './reviewer.ts'
+import type { LlmStreamLike, LlmStreamOptionsLike } from './reviewer.ts'
 import type { AdvisorValue } from './types.ts'
 import {
   ADVISOR_GUIDANCE_TEXT,
@@ -44,15 +44,11 @@ export { Config } from './config.ts'
 /** Cordis plugin name used by Loader diagnostics. */
 export const name = 'dsh-advisor'
 
-/** Required Host services; optional services are read with `ctx.get()` at the point of use. */
+/** Required Host services; optional services are read with `ctx.get()` / `ctx.inject()`. */
 export const inject = ['tools', 'llm', 'systemPrompt']
 
 interface ToolRegister {
-  register(tool: unknown): () => void
-}
-
-interface LlmServiceLike {
-  stream(options: never): AsyncIterable<unknown>
+  register(tool: ToolDefinition): () => void
 }
 
 interface SystemPromptLike {
@@ -76,14 +72,16 @@ type CommandResultLike =
   | { kind: 'success'; text?: string }
   | { kind: 'error'; text: string }
 
+interface CommandDefinitionLike {
+  name: string
+  description: string
+  input?: { hint: string; attachments?: boolean }
+  recordInput?: boolean
+  handler: (invocation: CommandInvocationLike) => CommandResultLike | Promise<CommandResultLike>
+}
+
 interface CommandsServiceLike {
-  register(definition: {
-    name: string
-    description: string
-    input?: { hint: string; attachments?: boolean }
-    recordInput?: boolean
-    handler: (invocation: CommandInvocationLike) => CommandResultLike | Promise<CommandResultLike>
-  }): () => void
+  register(definition: CommandDefinitionLike): () => void
 }
 
 interface DefaultModelServiceLike {
@@ -92,22 +90,50 @@ interface DefaultModelServiceLike {
 
 interface AdvisorContextLike {
   tools: ToolRegister
-  llm: LlmServiceLike
   systemPrompt: SystemPromptLike
   logger?: AdvisorLogger
   effect?(callback: () => (() => void) | void): () => void
   get?(service: string): unknown
+  inject?(deps: string[], callback: (subCtx: Context) => void): unknown
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/**
+ * Map the streaming seam options onto upstream GenerateOptions with explicit
+ * field types. Only branded scalar identifiers (sessionId / reasoningEffort)
+ * need a narrow brand cast; field names and message shapes are type-checked.
+ */
+function toGenerateOptions(options: LlmStreamOptionsLike): Parameters<LlmRuntime['stream']>[0] {
+  type UpstreamOptions = Parameters<LlmRuntime['stream']>[0]
+  return {
+    provider: options.provider,
+    model: options.model,
+    ...options.reasoningEffort === undefined
+      ? {} : { reasoningEffort: options.reasoningEffort as NonNullable<UpstreamOptions['reasoningEffort']> },
+    messages: options.messages.map(message => ({
+      role: 'user' as const,
+      content: message.content.map(block => ({ type: 'text' as const, text: block.text })),
+    })),
+    ...options.system === undefined ? {} : { system: options.system },
+    ...options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens },
+    ...options.signal === undefined ? {} : { signal: options.signal },
+    ...options.sessionId === undefined
+      ? {} : { sessionId: options.sessionId as UpstreamOptions['sessionId'] },
+    // Upstream adapters accept transport-purpose strings; callers may pass a
+    // custom `purpose` while the default declared purpose is 'dsh-advisor'.
+    ...options.purpose === undefined
+      ? {} : { purpose: options.purpose as UpstreamOptions['purpose'] },
+  }
+}
+
 /** Build the engine dependencies from the live Cordis context and resolved config. */
 export function createAdvisorDeps(ctx: Context, config: ResolvedConfig): AdvisorEngineDeps {
   const c = ctx as unknown as AdvisorContextLike
   const llm: LlmStreamLike = {
-    stream: options => c.llm.stream(options as never),
+    stream: options => ctx.llm.stream(toGenerateOptions(options)),
   }
   const defaultSelection = (): DefaultModelSelection | undefined => {
     try {
@@ -231,40 +257,58 @@ export function apply(ctx: Context, config: AdvisorConfig): void {
     presentResult: (args, result) => presentResult(args, result),
   }))
 
-  // 3. Optional human `/advisor [question]` command. The commands service is
-  // optional: when it is not mounted the tool and guidance still work.
+  // 3. Optional human `/advisor [question]` command. Prefer ctx.inject so a
+  // late-mounted or hot-reloaded `commands` service registers/rebinds cleanly.
   if (resolved.registerCommand) {
-    const commands = c.get?.('commands') as CommandsServiceLike | undefined
-    if (commands !== undefined && typeof commands.register === 'function') {
-      const register = (): (() => void) => commands.register({
-        name: 'advisor',
-        description: 'Consult the advisor (independent reviewer model) about the current session',
-        input: { hint: '[optional question for the advisor]' },
-        recordInput: false,
-        async handler(invocation) {
-          const result = await consultAdvisor(deps, {
-            ...invocation.agent === undefined ? {} : { agent: invocation.agent },
-            ...invocation.signal === undefined ? {} : { signal: invocation.signal },
-            ...typeof invocation.rawInput === 'string' ? { question: invocation.rawInput } : {},
-          })
-          return commandResult(result)
-        },
+    const definition: CommandDefinitionLike = {
+      name: 'advisor',
+      description: 'Consult the advisor (independent reviewer model) about the current session',
+      input: { hint: '[optional question for the advisor]' },
+      recordInput: false,
+      async handler(invocation) {
+        const result = await consultAdvisor(deps, {
+          ...invocation.agent === undefined ? {} : { agent: invocation.agent },
+          ...invocation.signal === undefined ? {} : { signal: invocation.signal },
+          ...typeof invocation.rawInput === 'string' ? { question: invocation.rawInput } : {},
+        })
+        return commandResult(result)
+      },
+    }
+    const registerOn = (commands: CommandsServiceLike, host: AdvisorContextLike): void => {
+      if (typeof host.effect === 'function') host.effect(() => commands.register(definition))
+      else commands.register(definition)
+    }
+    if (typeof c.inject === 'function') {
+      void c.inject(['commands'], (subCtx) => {
+        const sub = subCtx as unknown as AdvisorContextLike & { commands?: CommandsServiceLike }
+        const commands = sub.commands ?? (sub.get?.('commands') as CommandsServiceLike | undefined)
+        if (commands !== undefined && typeof commands.register === 'function') registerOn(commands, sub)
       })
-      if (typeof c.effect === 'function') {
-        c.effect(() => register())
-      } else {
-        register()
-      }
     } else {
-      c.logger?.info?.('dsh-advisor: commands service is not mounted; /advisor command was not registered.')
+      // Fallback for minimal embedding/test contexts that lack ctx.inject.
+      const commands = c.get?.('commands') as CommandsServiceLike | undefined
+      if (commands !== undefined && typeof commands.register === 'function') {
+        registerOn(commands, c)
+      } else {
+        try {
+          c.logger?.info?.('dsh-advisor: commands service is not mounted; /advisor command was not registered.')
+        } catch {
+          // Best-effort logging.
+        }
+      }
     }
   }
 
   if (resolved.debug) {
-    c.logger?.info?.(
-      `dsh-advisor: loaded reviewerRoute=${resolved.provider ?? '<session model>'}/${resolved.model ?? '<session model>'}`
-      + ` maxTranscriptChars=${resolved.maxTranscriptChars} timeoutMs=${resolved.timeoutMs}`
-      + ` maxAdviceChars=${resolved.maxAdviceChars}`,
-    )
+    try {
+      c.logger?.info?.(
+        `dsh-advisor: loaded reviewerRoute=${(resolved.provider ?? '<session model>').replace(/[\r\n]+/g, ' ')}`
+        + `/${(resolved.model ?? '<session model>').replace(/[\r\n]+/g, ' ')}`
+        + ` maxTranscriptChars=${resolved.maxTranscriptChars} timeoutMs=${resolved.timeoutMs}`
+        + ` maxAdviceChars=${resolved.maxAdviceChars}`,
+      )
+    } catch {
+      // Best-effort logging.
+    }
   }
 }

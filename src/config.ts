@@ -143,7 +143,22 @@ export function validateConfig(config: ResolvedConfig): void {
   if (!hasProvider && !hasModel && !config.fallbackToSessionModel) {
     throw new Error('dsh-advisor: no reviewer route is available: set provider and model, or keep fallbackToSessionModel enabled.')
   }
-  if (config.maxTranscriptChars < 1000) throw new Error('dsh-advisor: maxTranscriptChars must be at least 1000.')
-  if (config.timeoutMs < 1000) throw new Error('dsh-advisor: timeoutMs must be at least 1000.')
-  if (config.maxAdviceChars < 200) throw new Error('dsh-advisor: maxAdviceChars must be at least 200.')
+  if (!Number.isInteger(config.maxTranscriptChars) || config.maxTranscriptChars < 1000) {
+    throw new Error('dsh-advisor: maxTranscriptChars must be an integer of at least 1000.')
+  }
+  if (!Number.isInteger(config.timeoutMs) || config.timeoutMs < 1000 || config.timeoutMs > 3_600_000) {
+    throw new Error('dsh-advisor: timeoutMs must be an integer between 1000 and 3600000.')
+  }
+  if (!Number.isInteger(config.maxAdviceChars) || config.maxAdviceChars < 200) {
+    throw new Error('dsh-advisor: maxAdviceChars must be an integer of at least 200.')
+  }
+  if (!Number.isInteger(config.maxToolResultChars) || config.maxToolResultChars < 100) {
+    throw new Error('dsh-advisor: maxToolResultChars must be an integer of at least 100.')
+  }
+  if (!Number.isInteger(config.maxToolArgsChars) || config.maxToolArgsChars < 100) {
+    throw new Error('dsh-advisor: maxToolArgsChars must be an integer of at least 100.')
+  }
+  if (config.reviewerMaxTokens !== undefined && (!Number.isInteger(config.reviewerMaxTokens) || config.reviewerMaxTokens < 1)) {
+    throw new Error('dsh-advisor: reviewerMaxTokens must be a positive integer when set.')
+  }
 }

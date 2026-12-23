@@ -129,6 +129,8 @@ export function renderAdvisorValue(value: AdvisorValue): string {
     let text = `Advisor advice:\n\n${value.advice}`
     if (value.meta?.finishReason === 'max-tokens') {
       text += '\n\n(The advisor\'s output ended at its token limit and may be incomplete.)'
+    } else if (value.meta?.finishReason === 'none') {
+      text += '\n\n(The advisor\'s stream ended without a completion marker and may be incomplete.)'
     }
     return `${text}\n\n${SUCCESS_FOOTER}`
   }

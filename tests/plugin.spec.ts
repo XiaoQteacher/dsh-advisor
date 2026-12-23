@@ -334,4 +334,85 @@ describe('apply', () => {
     expect(prompt).toContain('first request')
     expect(prompt).toContain('second request')
   })
+
+  it('disposes the command registration through the managed effect disposer', () => {
+    const live: any[] = []
+    const disposers: (() => void)[] = []
+    const ctx: any = {
+      tools: { register: () => () => {} },
+      llm: { stream: () => (async function* () {})() },
+      systemPrompt: { section: () => () => {}, getSectionOrder: () => 10200 },
+      effect(cb: () => (() => void) | void) {
+        const inner = cb()
+        const wrapped = () => { if (typeof inner === 'function') inner() }
+        disposers.push(wrapped)
+        return wrapped
+      },
+      get(name: string) {
+        if (name !== 'commands') return undefined
+        return {
+          register(definition: any) {
+            live.push(definition)
+            return () => {
+              const at = live.indexOf(definition)
+              if (at >= 0) live.splice(at, 1)
+            }
+          },
+        }
+      },
+    }
+    apply(ctx, pluginConfig())
+    expect(live).toHaveLength(1)
+    for (const dispose of disposers) dispose()
+    expect(live).toHaveLength(0)
+  })
+
+  it('uses ctx.inject to register /advisor on late service mount and rebind on restart', () => {
+    const live: any[] = []
+    let captured: { deps: string[]; cb: (subCtx: any) => void } | undefined
+    const ctx: any = {
+      tools: { register: () => () => {} },
+      llm: { stream: () => (async function* () {})() },
+      systemPrompt: { section: () => () => {}, getSectionOrder: () => 10200 },
+      effect: (cb: () => unknown) => cb(),
+      inject(deps: string[], cb: (subCtx: any) => void) {
+        captured = { deps, cb }
+      },
+    }
+    apply(ctx, pluginConfig())
+    expect(captured?.deps).toEqual(['commands'])
+    expect(live).toHaveLength(0)
+
+    const makeSubCtx = () => {
+      const subDisposers: (() => void)[] = []
+      const subCtx: any = {
+        commands: {
+          register(definition: any) {
+            live.push(definition)
+            return () => {
+              const at = live.indexOf(definition)
+              if (at >= 0) live.splice(at, 1)
+            }
+          },
+        },
+        effect(cb: () => (() => void) | void) {
+          const inner = cb()
+          const wrapped = () => { if (typeof inner === 'function') inner() }
+          subDisposers.push(wrapped)
+          return wrapped
+        },
+      }
+      return { subCtx, dispose: () => subDisposers.forEach(d => d()) }
+    }
+
+    const first = makeSubCtx()
+    captured!.cb(first.subCtx)
+    expect(live).toHaveLength(1)
+    first.dispose()
+    expect(live).toHaveLength(0)
+
+    const second = makeSubCtx()
+    captured!.cb(second.subCtx)
+    expect(live).toHaveLength(1)
+  })
 })

@@ -7,7 +7,14 @@
  * installed `@deepseek-ai/dsh-llm` 0.3.0-rc.2 `GenerateOptions` / `StreamChunk`
  * shapes.
  */
+import type { GenerateOptions } from '@deepseek-ai/dsh-llm/types'
 import type { ReviewerRoute } from './route.ts'
+
+declare module '@deepseek-ai/dsh-llm/types' {
+  interface LlmRequestPurposeMap {
+    'dsh-advisor': true
+  }
+}
 
 export interface TokenUsageLike {
   readonly inputTokens?: number
@@ -18,16 +25,10 @@ export interface TokenUsageLike {
   readonly reasoningTokens?: number
 }
 
-export interface LlmStreamOptionsLike {
-  provider: string
-  model: string
+export interface LlmStreamOptionsLike extends Omit<GenerateOptions<string>, 'messages' | 'reasoningEffort' | 'sessionId'> {
   reasoningEffort?: string
   messages: readonly { role: 'user'; content: readonly { type: 'text'; text: string }[] }[]
-  system?: string
-  maxTokens?: number
-  signal?: AbortSignal
   sessionId?: string
-  purpose?: string
 }
 
 export interface LlmStreamLike {
@@ -174,7 +175,9 @@ function adviceFromState(state: StreamState): string {
 /** Characters of advice collected so far (mirrors what `adviceFromState` will return). */
 function adviceCharCount(state: StreamState): number {
   if (state.sawTextDelta) return state.deltaText.length
+  if (state.finalTextBlocks.length === 0) return 0
   return state.finalTextBlocks.reduce((total, block) => total + block.length, 0)
+    + (state.finalTextBlocks.length - 1) * 2 // '\n\n' separator in adviceFromState
 }
 
 /**

@@ -6,6 +6,7 @@ import {
   deriveTranscriptEntries,
   truncateEnd,
   truncateMiddle,
+  type TranscriptEntry,
   type TranscriptOptions,
 } from '../src/transcript.ts'
 import {
@@ -328,5 +329,96 @@ describe('buildTranscript', () => {
     expect(result.text).toBe('')
     expect(result.meta.totalEntries).toBe(0)
     expect(result.meta.truncated).toBe(false)
+  })
+})
+
+describe('review regressions', () => {
+  it('expands tool/ptc-dispatch inner calls and results including errors', () => {
+    const events = [
+      toolCallEvent(1, 'root1', 'run_code', '{"code":"await tools.pwsh({command: 1})"}'),
+      {
+        type: 'tool/ptc-dispatch',
+        seq: 2,
+        data: {
+          rootCallId: 'root1',
+          parentCallId: 'root1',
+          subCallId: 'root1:ptc:1',
+          name: 'pwsh',
+          arguments: { command: 'npm test' },
+          isError: true,
+          content: [{ type: 'text', text: 'inner command failed output' }],
+          error: { code: 'EXIT_1', message: 'non-zero exit' },
+        },
+      },
+      {
+        type: 'tool/result',
+        seq: 3,
+        data: { message: { role: 'tool', toolCallId: 'root1', content: [{ type: 'text', text: 'outer script completed' }] } },
+      },
+    ]
+    const entries = deriveTranscriptEntries(events, OPTIONS)
+    expect(entries.map(e => e.kind)).toEqual(['tool_call', 'tool_call', 'tool_result', 'tool_result'])
+    expect(entries[1]!.title).toContain('PTC')
+    expect(entries[1]!.title).toContain('pwsh')
+    expect(entries[1]!.body).toBe('{"command":"npm test"}')
+    expect(entries[2]!.title).toContain('(error)')
+    expect(entries[2]!.body).toContain('[EXIT_1 — non-zero exit]')
+    expect(entries[2]!.body).toContain('inner command failed output')
+    const built = buildTranscript(events, OPTIONS)
+    expect(built.meta.toolCalls).toBe(2)
+    expect(built.meta.toolResults).toBe(2)
+  })
+
+  it('omits prior successful advisor advice from later reviewer context', () => {
+    const events = [
+      toolCallEvent(1, 'adv1', 'consult_advisor', '{}'),
+      toolResultEvent(2, 'adv1', 'PREVIOUS_OPINION_MUST_NOT_ANCHOR'),
+      toolCallEvent(3, 'c1', 'bash', '{"command":"ls"}'),
+      toolResultEvent(4, 'c1', 'real tool output'),
+    ]
+    const { entries } = buildTranscript(events, OPTIONS)
+    expect(entries[1]!.body).not.toContain('PREVIOUS_OPINION_MUST_NOT_ANCHOR')
+    expect(entries[1]!.body).toContain('earlier advisor advice omitted')
+    expect(entries[3]!.body).toBe('real tool output')
+  })
+
+  it('does not mislabel non-compaction replacement user messages as summaries', () => {
+    const events = [userEvent(1, 'edited human message', { surfaceOp: { op: 'replace', startSeq: 0, endSeq: 0 } })]
+    const entries = deriveTranscriptEntries(events, OPTIONS)
+    expect(entries).toHaveLength(1)
+    expect(entries[0]!.kind).toBe('user')
+    expect(entries[0]!.title).toBe('User')
+  })
+
+  it('uses the budget on real tool entries when no user entry exists and the anchor is last', () => {
+    const many = Array.from({ length: 300 }, (_, i) => ({
+      kind: (i % 2 === 0 ? 'tool_call' : 'tool_result') as TranscriptEntry['kind'],
+      title: i % 2 === 0 ? 'Tool call: read' : 'Tool result: read',
+      body: `entry-${i} ` + 'r'.repeat(900),
+    }))
+    const typedMany: TranscriptEntry[] = [...many, { kind: 'assistant', title: 'Assistant', body: 'final summary at the end' }]
+    const result = applyTranscriptBudget(typedMany, 60_000)
+    expect(result.includedEntries).toBeGreaterThan(20)
+    expect(result.includedEntries + result.omittedEntries).toBe(typedMany.length)
+    expect(result.text.length).toBeGreaterThan(20_000)
+    expect(result.text.length).toBeLessThanOrEqual(60_000)
+    expect(result.text).toContain('final summary at the end')
+  })
+
+  it('backfills entries before a sole late user anchor instead of collapsing', () => {
+    const entries: TranscriptEntry[] = [
+      ...Array.from({ length: 200 }, (_, i) => ({
+        kind: 'assistant' as const,
+        title: 'Assistant',
+        body: `work step ${i} ` + 'x'.repeat(800),
+      })),
+      { kind: 'user', title: 'User', body: 'late user instruction' },
+    ]
+    const result = applyTranscriptBudget(entries, 60_000)
+    expect(result.includedEntries).toBeGreaterThan(30)
+    expect(result.includedEntries + result.omittedEntries).toBe(entries.length)
+    expect(result.text.length).toBeGreaterThan(20_000)
+    expect(result.text.length).toBeLessThanOrEqual(60_000)
+    expect(result.text).toContain('late user instruction')
   })
 })

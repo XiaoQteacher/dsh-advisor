@@ -461,3 +461,85 @@ describe('sanitizeDetail', () => {
     expect(detail.length).toBeLessThanOrEqual(600)
   })
 })
+
+describe('hardening regressions', () => {
+  it('bounds a hung session read by timeoutMs and never calls the reviewer', async () => {
+    const session: AdvisorSessionLike = {
+      id: 's',
+      readEvents: () => new Promise<readonly TranscriptEvent[]>(() => {}),
+    }
+    const fake = makeLlm(SUCCESS_CHUNKS)
+    const started = Date.now()
+    const value = await consultAdvisor({ llm: fake.llm, config: testConfig({ timeoutMs: 25 }) }, { session })
+    expect(Date.now() - started).toBeLessThan(1_000)
+    expect(value).toMatchObject({ ok: false, error: 'TIMEOUT' })
+    expect(value.meta?.finishReason).toBe('timeout')
+    expect(fake.calls).toHaveLength(0)
+  })
+
+  it('maps external abort during session read to ABORTED and cleans the timer', async () => {
+    const session: AdvisorSessionLike = {
+      id: 's',
+      readEvents: () => new Promise<readonly TranscriptEvent[]>(() => {}),
+    }
+    const fake = makeLlm(SUCCESS_CHUNKS)
+    const controller = new AbortController()
+    setTimeout(() => controller.abort(), 15)
+    const value = await consultAdvisor({ llm: fake.llm, config: testConfig({ timeoutMs: 5_000 }) }, { session, signal: controller.signal })
+    expect(value).toMatchObject({ ok: false, error: 'ABORTED' })
+    expect(fake.calls).toHaveLength(0)
+  })
+
+  it('coalesces concurrent zero-argument tool calls sharing the session and signal', async () => {
+    const session = makeSession(sampleConversation(), { header: HEADER })
+    const fake = makeLlm(SUCCESS_CHUNKS)
+    const deps: AdvisorEngineDeps = { llm: fake.llm, config: testConfig() }
+    const signal = new AbortController().signal
+    const [first, second] = await Promise.all([
+      runAdvisorTool(deps, { agent: { session }, signal }),
+      runAdvisorTool(deps, { agent: { session }, signal }),
+    ])
+    expect(first.ok).toBe(true)
+    expect(second.ok).toBe(true)
+    expect(fake.calls).toHaveLength(1)
+
+    // Once settled, a later call performs a fresh consultation.
+    await runAdvisorTool(deps, { agent: { session }, signal })
+    expect(fake.calls).toHaveLength(2)
+  })
+
+  it('does not let a throwing logger break structured failures or successes', async () => {
+    const session = makeSession(sampleConversation(), { header: HEADER })
+    const fake = makeLlm([], { throwAfter: new Error('provider down') })
+    const failing = await consultAdvisor({
+      llm: fake.llm,
+      config: testConfig(),
+      logger: { warn() { throw new Error('logger broken') } },
+    }, { session })
+    expect(failing.ok).toBe(false)
+
+    const okLlm = makeLlm(SUCCESS_CHUNKS)
+    const ok = await consultAdvisor({
+      llm: okLlm.llm,
+      config: testConfig({ debug: true }),
+      logger: { info() { throw new Error('logger broken') } },
+    }, { session })
+    expect(ok.ok).toBe(true)
+  })
+
+  it('keeps failure logs on one line when error details contain newlines', async () => {
+    const session = makeSession(sampleConversation(), { header: HEADER })
+    const fake = makeLlm([], { throwAfter: new Error('first line\nsecond line\r\nthird') })
+    const logs: string[] = []
+    const value = await consultAdvisor({
+      llm: fake.llm,
+      config: testConfig(),
+      logger: { warn: message => logs.push(message) },
+    }, { session })
+    expect(value.ok).toBe(false)
+    expect(logs).toHaveLength(1)
+    expect(logs[0]).not.toContain('\n')
+    expect(logs[0]).not.toContain('\r')
+    expect(value.meta?.errorDetail).not.toContain('\n')
+  })
+})

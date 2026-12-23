@@ -19,7 +19,7 @@ export interface RedactionResult {
   redactions: number
 }
 
-type Replacer = (match: string, ...groups: string[]) => string
+type Replacer = (match: string, ...groups: (string | undefined)[]) => string
 
 interface RedactionRule {
   readonly id: string
@@ -31,26 +31,75 @@ function fixed(replacement: string): Replacer {
   return () => replacement
 }
 
-function keepFirstAndThird(match: string, first: string, _second: string, third: string): string {
-  return `${first}[REDACTED]${third}`
-}
-
-function keepKey(match: string, prefix: string, quote: string): string {
-  return `${prefix}${quote}[REDACTED]${quote}`
+function keepFirstAndThird(_match: string, first: string | undefined, _second: string | undefined, third: string | undefined): string {
+  return `${first ?? ''}[REDACTED]${third ?? ''}`
 }
 
 /**
- * Rules are applied in order. High-confidence token shapes run before generic
- * `key=value` assignments so a value is not redacted twice (the generic rules
- * skip an already-redacted value) and so a redactor never hides something it
- * cannot count.
+ * Assignment replacer. Groups: (1) key + separator prefix, (2) double-quoted
+ * value body, (3) single-quoted value body, (4) unquoted value body.
+ * Quoted bodies support spaces and backslash escapes and must close with their
+ * matching quote, so an escaped quote can never leave a leaked secret tail.
+ */
+function keepAssignment(
+  _match: string,
+  prefix: string | undefined,
+  dqValue: string | undefined,
+  sqValue: string | undefined,
+  _bareValue: string | undefined,
+): string {
+  const base = prefix ?? ''
+  if (dqValue !== undefined) return `${base}"[REDACTED]"`
+  if (sqValue !== undefined) return `${base}'[REDACTED]'`
+  return `${base}[REDACTED]`
+}
+
+/** Linear upper bound for a legitimate PEM block body (128 KiB). */
+const MAX_PEM_BLOCK_CHARS = 131_072
+
+/**
+ * Redact PEM private-key blocks in one linear pass with a two-pointer sweep.
+ * Regex `[\s\S]*?END` pairing backtracks quadratically when a document contains
+ * many unclosed BEGIN markers; collecting END positions once and advancing a
+ * single cursor avoids rescanning the remainder of the text for each BEGIN.
+ */
+function redactPemBlocks(input: string): RedactionResult {
+  const ends: { start: number; end: number }[] = []
+  for (const m of input.matchAll(/-----END [A-Z0-9 ]*PRIVATE KEY-----/g)) {
+    const start = m.index ?? 0
+    ends.push({ start, end: start + m[0].length })
+  }
+  if (ends.length === 0) return { text: input, redactions: 0 }
+
+  const parts: string[] = []
+  let lastCopied = 0
+  let endIndex = 0
+  let redactions = 0
+  for (const m of input.matchAll(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/g)) {
+    const start = m.index ?? 0
+    if (start < lastCopied) continue
+    const bodyStart = start + m[0].length
+    while (endIndex < ends.length && ends[endIndex]!.start < bodyStart) endIndex++
+    const end = ends[endIndex]
+    if (end === undefined) break
+    if (end.start - bodyStart <= MAX_PEM_BLOCK_CHARS) {
+      parts.push(input.slice(lastCopied, start), '[REDACTED PRIVATE KEY]')
+      lastCopied = end.end
+      endIndex++
+      redactions++
+    }
+  }
+  if (redactions === 0) return { text: input, redactions: 0 }
+  parts.push(input.slice(lastCopied))
+  return { text: parts.join(''), redactions }
+}
+
+/**
+ * Remaining rules run after the linear PEM pass, in order. High-confidence token
+ * shapes run before generic key/value assignments so a value is not redacted
+ * twice (assignments skip an already-redacted value, quoted or bare).
  */
 const RULES: readonly RedactionRule[] = [
-  {
-    id: 'pem-private-key',
-    pattern: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g,
-    replace: fixed('[REDACTED PRIVATE KEY]'),
-  },
   {
     id: 'jwt',
     pattern: /\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\b/g,
@@ -58,7 +107,10 @@ const RULES: readonly RedactionRule[] = [
   },
   {
     id: 'url-userinfo',
-    pattern: /(\bhttps?:\/\/[^\s/:@]+:)([^\s/@]+)(@)/gi,
+    // Group 2 is greedy up to the LAST '@' before a plausible host (no '@', ends
+    // at '/', '?', '#' or end of string), so passwords containing '@' never
+    // leave a suffix exposed. Segment-bounded matching keeps it linear.
+    pattern: /(\bhttps?:\/\/[^\s/:?#@]+:)([^\s/?#]+)(@)(?=[^\s/?#@]+(?:[/?#]|$))/gi,
     replace: keepFirstAndThird,
   },
   {
@@ -73,15 +125,18 @@ const RULES: readonly RedactionRule[] = [
   },
   {
     id: 'upper-case-env-secret',
-    pattern: /(\b[A-Z][A-Z0-9_]*(?:API_KEY|TOKEN|SECRET|PASSWORD|PASSWD|PRIVATE_KEY|ACCESS_KEY)[A-Z0-9_]*\s*=\s*)(["']?)(?!\[REDACTED\])([^\s"'`,;]{8,})\2/g,
-    replace: keepKey,
+    // Quoted branches come before the bare branch; the bare branch excludes
+    // quotes so a failed/closed quoted value is never partially matched from
+    // its inside. `(?:\\.|[^"\\])` branches are first-char disjoint (no ReDoS).
+    pattern: /(\b[A-Z][A-Z0-9_]*(?:API_KEY|TOKEN|SECRET|PASSWORD|PASSWD|PRIVATE_KEY|ACCESS_KEY)[A-Z0-9_]*\s*=\s*)(?!["']?\[REDACTED\])(?:"((?:\\[\s\S]|[^"\\]){8,}?)"|'((?:\\[\s\S]|[^'\\]){8,}?)'|([^\s"'`,;]{8,}))/g,
+    replace: keepAssignment,
   },
   {
     id: 'key-value-secret',
-    // Allows a quoted key (JSON: `"api_key": "..."`), optional whitespace,
-    // and a quoted value; also covers unquoted YAML/kv (`api_key: value`).
-    pattern: /(?<![A-Za-z0-9])((?:api[_-]?key|access[_-]?key|secret[_-]?key|client[_-]?secret|private[_-]?key|refresh[_-]?token|access[_-]?token|auth[_-]?token|id[_-]?token|bearer[_-]?token|authorization|token|secret|password|passwd|credential|credentials)\s*["']?\s*[:=]\s*)(["']?)(?!\[REDACTED\])([^\s"'`,;]{8,})\2/gi,
-    replace: keepKey,
+    // Allows a quoted key (JSON: `"api_key": "..."`), spaces/escapes inside
+    // quoted values, and unquoted YAML/kv (`api_key: value`). Skips `[REDACTED]`.
+    pattern: /(?<![A-Za-z0-9])((?:api[_-]?key|access[_-]?key|secret[_-]?key|client[_-]?secret|private[_-]?key|refresh[_-]?token|access[_-]?token|auth[_-]?token|id[_-]?token|bearer[_-]?token|authorization|token|secret|password|passwd|credential|credentials)\s*["']?\s*[:=]\s*)(?!["']?\[REDACTED\])(?:"((?:\\[\s\S]|[^"\\]){8,}?)"|'((?:\\[\s\S]|[^'\\]){8,}?)'|([^\s"'`,;]{8,}))/gi,
+    replace: keepAssignment,
   },
 ]
 
@@ -91,8 +146,9 @@ const RULES: readonly RedactionRule[] = [
  */
 export function redactSecrets(input: string): RedactionResult {
   if (typeof input !== 'string' || input.length === 0) return { text: typeof input === 'string' ? input : '', redactions: 0 }
-  let text = input
-  let redactions = 0
+  const pem = redactPemBlocks(input)
+  let text = pem.text
+  let redactions = pem.redactions
   for (const rule of RULES) {
     // Every rule pattern is global. Recreate the RegExp so concurrent calls and
     // `lastIndex` state can never interfere with each other.
@@ -100,9 +156,9 @@ export function redactSecrets(input: string): RedactionResult {
     text = text.replace(regex, (...args: unknown[]) => {
       // String.prototype.replace callback arguments: match, ...captureGroups, offset, wholeString.
       // No rule uses named groups, so drop the trailing offset and whole-string arguments.
-      const [match, ...rest] = args.slice(0, -2) as string[]
+      const [match, ...rest] = args.slice(0, -2) as (string | undefined)[]
       redactions += 1
-      return rule.replace(match, ...rest)
+      return rule.replace(match as string, ...rest)
     })
   }
   return { text, redactions }
