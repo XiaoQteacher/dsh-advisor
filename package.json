@@ -2,6 +2,14 @@
   "name": "dsh-advisor-plugin",
   "version": "0.1.0",
   "description": "Advisor plugin for DeepSeek Harness: consult an independent reviewer model about the current session",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/XiaoQteacher/dsh-advisor.git"
+  },
+  "bugs": {
+    "url": "https://github.com/XiaoQteacher/dsh-advisor/issues"
+  },
+  "homepage": "https://github.com/XiaoQteacher/dsh-advisor#readme",
   "license": "MIT",
   "type": "module",
   "main": "lib/index.js",

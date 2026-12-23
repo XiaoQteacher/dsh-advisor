@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" role="img" aria-label="Self-review loop versus independent advisor loop">
+  <defs>
+    <linearGradient id="hdrLeft" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#FFF1F2"/><stop offset="1" stop-color="#FFE4E6"/>
+    </linearGradient>
+    <linearGradient id="hdrRight" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ECFDF5"/><stop offset="1" stop-color="#D1FAE5"/>
+    </linearGradient>
+    <marker id="arrRose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#E11D48"/>
+    </marker>
+    <marker id="arrEmerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#059669"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="560" fill="#F8FAFC"/>
+  <text x="600" y="44" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="24" font-weight="800" fill="#0F172A">From self-evaluation bias to an independent second opinion</text>
+  <text x="600" y="72" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="15" fill="#475569">Same coding agent, same evidence — a structurally separate reviewer without execution authority</text>
+
+  <!-- Left card -->
+  <rect x="48" y="104" width="528" height="340" rx="16" fill="#FFFFFF" stroke="#FECDD3" stroke-width="1.5"/>
+  <rect x="48" y="104" width="528" height="58" rx="16" fill="url(#hdrLeft)"/>
+  <rect x="48" y="146" width="528" height="16" fill="url(#hdrLeft)"/>
+  <text x="76" y="140" font-family="Inter, Segoe UI, sans-serif" font-size="18" font-weight="700" fill="#9F1239">WITHOUT ADVISOR · Closed self-review loop</text>
+
+  <rect x="190" y="190" width="244" height="54" rx="12" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="312" y="223" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="16" font-weight="700" fill="#0F172A">Worker model</text>
+
+  <rect x="190" y="292" width="244" height="54" rx="12" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="312" y="325" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="16" font-weight="700" fill="#0F172A">Evaluates its own summary</text>
+
+  <path d="M312 244 V288" stroke="#E11D48" stroke-width="2.2" marker-end="url(#arrRose)"/>
+  <path d="M434 219 H492 V319 H438" fill="none" stroke="#E11D48" stroke-width="2.2" stroke-dasharray="6 5" marker-end="url(#arrRose)"/>
+  <rect x="448" y="251" width="88" height="20" rx="4" fill="#FFFFFF"/>
+  <text x="492" y="265" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#E11D48">self-feedback</text>
+  <path d="M190 319 H132 V219 H186" fill="none" stroke="#E11D48" stroke-width="2.2" marker-end="url(#arrRose)"/>
+  <rect x="94" y="251" width="76" height="20" rx="4" fill="#FFFFFF"/>
+  <text x="132" y="265" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#E11D48">writes code</text>
+
+  <g font-family="Inter, Segoe UI, sans-serif" font-size="13.5" fill="#334155">
+    <circle cx="78" cy="379" r="4" fill="#E11D48"/><text x="92" y="384">Confirmation bias &amp; completion hallucination</text>
+    <circle cx="78" cy="404" r="4" fill="#E11D48"/><text x="92" y="409">Hidden failures buried in long tool outputs</text>
+    <circle cx="78" cy="429" r="4" fill="#E11D48"/><text x="92" y="434">Context compaction hides earlier mistakes</text>
+  </g>
+
+  <!-- Right card -->
+  <rect x="624" y="104" width="528" height="340" rx="16" fill="#FFFFFF" stroke="#6EE7B7" stroke-width="1.5"/>
+  <rect x="624" y="104" width="528" height="58" rx="16" fill="url(#hdrRight)"/>
+  <rect x="624" y="146" width="528" height="16" fill="url(#hdrRight)"/>
+  <text x="652" y="140" font-family="Inter, Segoe UI, sans-serif" font-size="18" font-weight="700" fill="#065F46">WITH DSH-ADVISOR · Decoupled review channel</text>
+
+  <rect x="650" y="190" width="204" height="58" rx="12" fill="#F0F9FF" stroke="#38BDF8" stroke-width="1.5"/>
+  <text x="752" y="216" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="16" font-weight="700" fill="#0F172A">Main agent</text>
+  <text x="752" y="235" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="12" fill="#0369A1">consult_advisor()</text>
+
+  <rect x="926" y="190" width="202" height="58" rx="12" fill="#ECFDF5" stroke="#10B981" stroke-width="1.5"/>
+  <text x="1027" y="216" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="16" font-weight="700" fill="#065F46">Reviewer model</text>
+  <text x="1027" y="235" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="12" fill="#047857">separate route · no tools</text>
+
+  <path d="M858 210 H922" stroke="#059669" stroke-width="2.2" marker-end="url(#arrEmerald)"/>
+  <path d="M922 232 H858" stroke="#059669" stroke-width="2.2" stroke-dasharray="5 4" marker-end="url(#arrEmerald)"/>
+  <text x="890" y="201" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="11" font-weight="600" fill="#0369A1">evidence</text>
+  <text x="890" y="256" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="11" font-weight="600" fill="#047857">advice</text>
+
+  <rect x="650" y="280" width="478" height="40" rx="10" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="889" y="305" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="13" font-weight="600" fill="#1E293B">Scrubbed transcript: task + tool calls/results + PTC inner calls</text>
+
+  <g font-family="Inter, Segoe UI, sans-serif" font-size="13.5" fill="#334155">
+    <circle cx="654" cy="352" r="4" fill="#059669"/><text x="668" y="357">Independent model/provider or higher reasoning effort</text>
+    <circle cx="654" cy="380" r="4" fill="#059669"/><text x="668" y="385">Reviewer judges evidence but never edits or executes</text>
+    <circle cx="654" cy="408" r="4" fill="#059669"/><text x="668" y="413">Any failure returns a continuation hint — work proceeds</text>
+  </g>
+
+  <!-- Bottom strip -->
+  <g font-family="Inter, Segoe UI, sans-serif">
+    <rect x="48" y="470" width="266" height="58" rx="12" fill="#102A43"/>
+    <text x="181" y="496" text-anchor="middle" font-size="14" font-weight="700" fill="#7DD3FC">Zero-parameter interface</text>
+    <text x="181" y="516" text-anchor="middle" font-size="12" fill="#CBD5E1">Auto-captures session snapshot</text>
+
+    <rect x="330" y="470" width="266" height="58" rx="12" fill="#102A43"/>
+    <text x="463" y="496" text-anchor="middle" font-size="14" font-weight="700" fill="#7DD3FC">Whole-log visibility</text>
+    <text x="463" y="516" text-anchor="middle" font-size="12" fill="#CBD5E1">Pre-compaction + PTC evidence</text>
+
+    <rect x="612" y="470" width="266" height="58" rx="12" fill="#102A43"/>
+    <text x="745" y="496" text-anchor="middle" font-size="14" font-weight="700" fill="#7DD3FC">Read-only reviewer</text>
+    <text x="745" y="516" text-anchor="middle" font-size="12" fill="#CBD5E1">No tools, files or commands</text>
+
+    <rect x="894" y="470" width="258" height="58" rx="12" fill="#102A43"/>
+    <text x="1023" y="496" text-anchor="middle" font-size="14" font-weight="700" fill="#7DD3FC">Failure-resilient</text>
+    <text x="1023" y="516" text-anchor="middle" font-size="12" fill="#CBD5E1">Canonical JSON + hints</text>
+  </g>
+</svg>

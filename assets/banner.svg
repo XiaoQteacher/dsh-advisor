@@ -1,39 +1,61 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" role="img" aria-label="dsh-advisor banner">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" role="img" aria-label="DSH Advisor — Independent Reviewer Intelligence for DeepSeek Harness">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0A1628"/>
+      <stop offset="0" stop-color="#081526"/>
       <stop offset="0.55" stop-color="#102A43"/>
-      <stop offset="1" stop-color="#163A5F"/>
+      <stop offset="1" stop-color="#173F66"/>
     </linearGradient>
-    <linearGradient id="ttl" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#E6F4FF"/>
-      <stop offset="0.6" stop-color="#7DD3FC"/>
+    <linearGradient id="titleGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#F0F9FF"/>
+      <stop offset="0.65" stop-color="#7DD3FC"/>
       <stop offset="1" stop-color="#38BDF8"/>
     </linearGradient>
-    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
-      <path d="M48 0H0v48" fill="none" stroke="#38BDF8" stroke-opacity="0.08"/>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#38BDF8" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse">
+      <path d="M44 0H0v44" fill="none" stroke="#7DD3FC" stroke-opacity="0.06"/>
     </pattern>
   </defs>
-  <rect width="1200" height="360" fill="url(#bg)"/>
-  <rect width="1200" height="360" fill="url(#grid)"/>
-  <path d="M0 300 C300 260 500 340 760 300 S1100 240 1200 270" fill="none" stroke="#1D6FA5" stroke-opacity="0.5" stroke-width="2"/>
-  <path d="M0 60 C260 100 520 20 780 70 S1080 120 1200 90" fill="none" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="10 8"/>
-  <g fill="#38BDF8">
-    <circle cx="240" cy="76" r="4" opacity="0.8"/>
-    <circle cx="760" cy="300" r="4" opacity="0.8"/>
-    <circle cx="1020" cy="104" r="4" opacity="0.8"/>
-    <circle cx="520" cy="42" r="3" opacity="0.6"/>
-    <circle cx="900" cy="318" r="3" opacity="0.6"/>
-  </g>
-  <g transform="translate(70,96) scale(2.6)">
+  <rect width="1200" height="360" rx="18" fill="url(#bg)"/>
+  <rect width="1200" height="360" rx="18" fill="url(#grid)"/>
+  <circle cx="1030" cy="180" r="190" fill="url(#glow)"/>
+
+  <path d="M0 310 C280 270 520 350 790 305 S1080 260 1200 285" fill="none" stroke="#38BDF8" stroke-opacity="0.25" stroke-width="2"/>
+  <path d="M0 52 C260 88 480 14 750 56 S1040 96 1200 72" fill="none" stroke="#38BDF8" stroke-opacity="0.22" stroke-width="2" stroke-dasharray="8 8"/>
+
+  <!-- Brand mark -->
+  <g transform="translate(68,96) scale(1.9)">
     <path d="M14 16h36a6 6 0 0 1 6 6v19a6 6 0 0 1-6 6H32l-10 8v-8h-8a6 6 0 0 1-6-6V22a6 6 0 0 1 6-6z" fill="#E6F4FF"/>
     <path d="M32 22l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L32 37l-5.8 3 1.1-6.5-4.7-4.6 6.5-.9z" fill="#1D6FA5"/>
   </g>
-  <text x="330" y="150" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="86" font-weight="700" letter-spacing="8" fill="url(#ttl)">DSH-ADVISOR</text>
-  <text x="334" y="198" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="26" fill="#9FB3C8">Independent Reviewer Advisor · DeepSeek Harness Plugin</text>
-  <g font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="18">
-    <g><rect x="334" y="236" width="216" height="40" rx="20" fill="#0B1E33" stroke="#22C55E"/><text x="442" y="262" fill="#22C55E" text-anchor="middle">123 tests passed</text></g>
-    <g><rect x="566" y="236" width="272" height="40" rx="20" fill="#0B1E33" stroke="#E11D48"/><text x="702" y="262" fill="#FDA4AF" text-anchor="middle">prompt-injection hardened</text></g>
-    <g><rect x="854" y="236" width="196" height="40" rx="20" fill="#0B1E33" stroke="#38BDF8"/><text x="952" y="262" fill="#7DD3FC" text-anchor="middle">failure-proof</text></g>
+
+  <text x="228" y="144" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="64" font-weight="800" letter-spacing="5" fill="url(#titleGrad)">DSH-ADVISOR</text>
+  <text x="231" y="192" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="21" font-weight="400" fill="#C2D4E6">Independent Reviewer Intelligence · DeepSeek Harness Plugin</text>
+
+  <g font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="600">
+    <rect x="230" y="228" width="188" height="38" rx="19" fill="#0B1E33" fill-opacity="0.85" stroke="#22C55E" stroke-opacity="0.7"/>
+    <circle cx="252" cy="247" r="4.5" fill="#22C55E"/>
+    <text x="265" y="252" fill="#D1FAE5">142 tests passing</text>
+
+    <rect x="432" y="228" width="202" height="38" rx="19" fill="#0B1E33" fill-opacity="0.85" stroke="#38BDF8" stroke-opacity="0.65"/>
+    <circle cx="454" cy="247" r="4.5" fill="#38BDF8"/>
+    <text x="467" y="252" fill="#E0F2FE">PTC-aware context</text>
+
+    <rect x="648" y="228" width="252" height="38" rx="19" fill="#0B1E33" fill-opacity="0.85" stroke="#A78BFA" stroke-opacity="0.6"/>
+    <circle cx="670" cy="247" r="4.5" fill="#A78BFA"/>
+    <text x="683" y="252" fill="#EDE9FE">Non-blocking by contract</text>
+  </g>
+
+  <!-- Abstract dual-model orbit emblem -->
+  <g transform="translate(1032,172)">
+    <circle r="102" fill="none" stroke="#7DD3FC" stroke-opacity="0.28" stroke-width="1.5" stroke-dasharray="5 7"/>
+    <circle r="74" fill="#0B1E33" fill-opacity="0.6" stroke="#38BDF8" stroke-opacity="0.4" stroke-width="1.5"/>
+    <path d="M0 -30 L26 -15 L26 15 L0 30 L-26 15 L-26 -15 Z" fill="#1D6FA5" fill-opacity="0.25" stroke="#7DD3FC" stroke-width="2"/>
+    <path d="M-9 0 L-2 8 L12 -8" fill="none" stroke="#7DD3FC" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="-88" cy="-52" r="13" fill="#38BDF8" stroke="#E0F2FE" stroke-width="2"/>
+    <circle cx="88" cy="52" r="13" fill="#22C55E" stroke="#D1FAE5" stroke-width="2"/>
+    <path d="M-77 -42 L-32 -16 M32 16 L77 42" stroke="#7DD3FC" stroke-width="1.6" stroke-opacity="0.65"/>
   </g>
 </svg>

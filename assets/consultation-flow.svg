@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" role="img" aria-label="Consultation pipeline sequence and continuation contract">
+  <defs>
+    <marker id="down" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#1D6FA5"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="800" fill="#F8FAFC"/>
+  <text x="600" y="42" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="24" font-weight="800" fill="#0F172A">One consultation, six guarded stages</text>
+  <text x="600" y="68" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif" font-size="14" fill="#475569">Every expected model, route or session failure exits early as structured data with a continuation hint</text>
+
+  <!-- Vertical spine -->
+  <line x1="76" y1="110" x2="76" y2="642" stroke="#BFDBFE" stroke-width="4"/>
+
+  <g font-family="Inter, Segoe UI, sans-serif">
+    <!-- Step 1 -->
+    <circle cx="76" cy="112" r="20" fill="#1D6FA5"/><text x="76" y="118" text-anchor="middle" font-size="15" font-weight="800" fill="#FFFFFF">1</text>
+    <rect x="116" y="86" width="668" height="54" rx="10" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <text x="134" y="108" font-size="15" font-weight="700" fill="#0F172A">Immutable snapshot with bounded read</text>
+    <text x="134" y="128" font-size="12.5" fill="#475569">session.readEvents() raced against timeoutMs and caller signal — a stalled read never hangs the tool</text>
+    <rect x="816" y="86" width="324" height="54" rx="10" fill="#F0F9FF" stroke="#BAE6FD"/>
+    <text x="832" y="108" font-size="12.5" font-weight="700" fill="#0369A1">Guard rail</text>
+    <text x="832" y="127" font-size="12" fill="#334155">Expiry → TIMEOUT · abort → ABORTED</text>
+
+    <!-- Step 2 -->
+    <circle cx="76" cy="204" r="20" fill="#1D6FA5"/><text x="76" y="210" text-anchor="middle" font-size="15" font-weight="800" fill="#FFFFFF">2</text>
+    <rect x="116" y="178" width="668" height="54" rx="10" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <text x="134" y="200" font-size="15" font-weight="700" fill="#0F172A">Official projection + complete tool evidence</text>
+    <text x="134" y="220" font-size="12.5" fill="#475569">deriveEventMessage() · tool/call &amp; result · PTC inner pairs · prior advisor outputs folded</text>
+    <rect x="816" y="178" width="324" height="54" rx="10" fill="#F0F9FF" stroke="#BAE6FD"/>
+    <text x="832" y="200" font-size="12.5" font-weight="700" fill="#0369A1">Evidence fidelity</text>
+    <text x="832" y="219" font-size="12" fill="#334155">PTC inner errors kept visible</text>
+
+    <!-- Step 3 -->
+    <circle cx="76" cy="296" r="20" fill="#059669"/><text x="76" y="302" text-anchor="middle" font-size="15" font-weight="800" fill="#FFFFFF">3</text>
+    <rect x="116" y="270" width="668" height="54" rx="10" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <text x="134" y="292" font-size="15" font-weight="700" fill="#0F172A">Budget fit + linear credential scrubbing</text>
+    <text x="134" y="312" font-size="12.5" fill="#475569">Redact before caps · keep head task + newest tail backfill up to maxTranscriptChars</text>
+    <rect x="816" y="270" width="324" height="54" rx="10" fill="#ECFDF5" stroke="#A7F3D0"/>
+    <text x="832" y="292" font-size="12.5" font-weight="700" fill="#047857">Linear-time safety</text>
+    <text x="832" y="311" font-size="12" fill="#334155">No quadratic PEM backtracking</text>
+
+    <!-- Step 4 -->
+    <circle cx="76" cy="388" r="20" fill="#7C3AED"/><text x="76" y="394" text-anchor="middle" font-size="15" font-weight="800" fill="#FFFFFF">4</text>
+    <rect x="116" y="362" width="668" height="54" rx="10" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <text x="134" y="384" font-size="15" font-weight="700" fill="#0F172A">Fence hardening + reviewer route resolution</text>
+    <text x="134" y="404" font-size="12.5" fill="#475569">Neutralize transcript tags · append safety contract · config → session → agent → log → default</text>
+    <rect x="816" y="362" width="324" height="54" rx="10" fill="#F5F3FF" stroke="#DDD6FE"/>
+    <text x="832" y="384" font-size="12.5" font-weight="700" fill="#6D28D9">Data / instruction boundary</text>
+    <text x="832" y="403" font-size="12" fill="#334155">No route → NO_REVIEWER_ROUTE</text>
+
+    <!-- Step 5 -->
+    <circle cx="76" cy="480" r="20" fill="#D97706"/><text x="76" y="486" text-anchor="middle" font-size="15" font-weight="800" fill="#FFFFFF">5</text>
+    <rect x="116" y="454" width="668" height="54" rx="10" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <text x="134" y="476" font-size="15" font-weight="700" fill="#0F172A">Stream reviewer text under remaining deadline</text>
+    <text x="134" y="496" font-size="12.5" fill="#475569">Linked AbortController + Promise.race on next() · text-delta / block-end · stream cap maxAdviceChars</text>
+    <rect x="816" y="454" width="324" height="54" rx="10" fill="#FFFBEB" stroke="#FDE68A"/>
+    <text x="832" y="476" font-size="12.5" font-weight="700" fill="#B45309">Coalesced in-flight</text>
+    <text x="832" y="495" font-size="12" fill="#334155">Same session+signal shares call</text>
+
+    <!-- Step 6 -->
+    <circle cx="76" cy="572" r="20" fill="#0F172A"/><text x="76" y="578" text-anchor="middle" font-size="15" font-weight="800" fill="#FFFFFF">6</text>
+    <rect x="116" y="546" width="668" height="54" rx="10" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <text x="134" y="568" font-size="15" font-weight="700" fill="#0F172A">Scrub advice &amp; return canonical AdvisorValue</text>
+    <text x="134" y="588" font-size="12.5" fill="#475569">Post-scrub advice · compact lossless meta (tokens, elapsedMs, counts) · single-line scrubbed logs</text>
+    <rect x="816" y="546" width="324" height="54" rx="10" fill="#F1F5F9" stroke="#CBD5E1"/>
+    <text x="832" y="568" font-size="12.5" font-weight="700" fill="#334155">Output schema validated</text>
+    <text x="832" y="587" font-size="12" fill="#334155">presentationMeta persisted for UI</text>
+  </g>
+
+  <line x1="76" y1="132" x2="76" y2="174" stroke="#1D6FA5" stroke-width="2" marker-end="url(#down)"/>
+  <line x1="76" y1="224" x2="76" y2="266" stroke="#1D6FA5" stroke-width="2" marker-end="url(#down)"/>
+  <line x1="76" y1="316" x2="76" y2="358" stroke="#1D6FA5" stroke-width="2" marker-end="url(#down)"/>
+  <line x1="76" y1="408" x2="76" y2="450" stroke="#1D6FA5" stroke-width="2" marker-end="url(#down)"/>
+  <line x1="76" y1="500" x2="76" y2="542" stroke="#1D6FA5" stroke-width="2" marker-end="url(#down)"/>
+
+  <!-- Outcome cards -->
+  <rect x="48" y="636" width="530" height="124" rx="14" fill="#ECFDF5" stroke="#10B981" stroke-width="1.5"/>
+  <text x="72" y="668" font-family="Inter, Segoe UI, sans-serif" font-size="15" font-weight="800" fill="#065F46">SUCCESS · { ok: true, advice, meta }</text>
+  <text x="72" y="696" font-family="monospace" font-size="13" fill="#065F46">Advisor advice: &lt;reviewer text&gt;</text>
+  <text x="72" y="720" font-family="Inter, Segoe UI, sans-serif" font-size="12.5" fill="#047857">Guidance footer reminds agent to weigh evidence over opinions.</text>
+  <text x="72" y="742" font-family="Inter, Segoe UI, sans-serif" font-size="12.5" fill="#047857">Truncated / max-token / missing-finish advice flagged visibly.</text>
+
+  <rect x="622" y="636" width="530" height="124" rx="14" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.5"/>
+  <text x="646" y="668" font-family="Inter, Segoe UI, sans-serif" font-size="15" font-weight="800" fill="#1E293B">FAILURE · { ok: false, error, hint, meta }</text>
+  <text x="646" y="696" font-family="monospace" font-size="13" fill="#334155">Advisor unavailable (&lt;CODE&gt;). &lt;hint&gt;</text>
+  <text x="646" y="720" font-family="Inter, Segoe UI, sans-serif" font-size="12.5" fill="#475569">Stable codes: TIMEOUT, ABORTED, AUTH, CONTEXT_WINDOW_EXCEEDED…</text>
+  <text x="646" y="742" font-family="Inter, Segoe UI, sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">Agent continues on its own judgment — never blocked by advisor.</text>
+</svg>
